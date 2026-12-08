@@ -254,14 +254,24 @@ metronomeBtn.addEventListener("click", () => {
   trainer.toggle();
 });
 
+function getScrollPosition() {
+  return Math.max(
+    window.scrollY || 0,
+    window.pageYOffset || 0,
+    document.documentElement.scrollTop || 0,
+    document.body.scrollTop || 0
+  );
+}
+
 function updateFretboardScrollVisibility() {
   if (!fretboardCardEl) return;
   const isMobile = window.matchMedia("(max-width: 820px)").matches;
-  const shouldHide = isMobile && window.scrollY > SCROLL_HIDE_THRESHOLD;
+  const shouldHide = isMobile && getScrollPosition() > SCROLL_HIDE_THRESHOLD;
   fretboardCardEl.classList.toggle("scrolled-hidden", shouldHide);
 }
 
 window.addEventListener("scroll", updateFretboardScrollVisibility, { passive: true });
+document.addEventListener("scroll", updateFretboardScrollVisibility, { passive: true });
 window.addEventListener("resize", updateFretboardScrollVisibility);
 
 // Initial render
