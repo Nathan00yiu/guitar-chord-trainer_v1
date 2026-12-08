@@ -45,8 +45,8 @@ const metronomeBtn = document.getElementById("metronomeBtn");
 const activeSwitchPromptEl = document.getElementById("activeSwitchPrompt");
 const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
 
-const fretboardCardEl = document.querySelector(".fretboard-card");
-const SCROLL_HIDE_THRESHOLD = 140;
+const topbarEl = document.querySelector(".topbar");
+const SCROLL_HIDE_THRESHOLD = 90;
 
 function getChordById(id) {
   return CHORDS.find((c) => c.id === id) || CHORDS[0];
@@ -263,16 +263,16 @@ function getScrollPosition() {
   );
 }
 
-function updateFretboardScrollVisibility() {
-  if (!fretboardCardEl) return;
+function updateTopbarScrollVisibility() {
+  if (!topbarEl) return;
   const isMobile = window.matchMedia("(max-width: 820px)").matches;
   const shouldHide = isMobile && getScrollPosition() > SCROLL_HIDE_THRESHOLD;
-  fretboardCardEl.classList.toggle("scrolled-hidden", shouldHide);
+  topbarEl.classList.toggle("scrolled-hidden", shouldHide);
 }
 
-window.addEventListener("scroll", updateFretboardScrollVisibility, { passive: true });
-document.addEventListener("scroll", updateFretboardScrollVisibility, { passive: true });
-window.addEventListener("resize", updateFretboardScrollVisibility);
+window.addEventListener("scroll", updateTopbarScrollVisibility, { passive: true });
+document.addEventListener("scroll", updateTopbarScrollVisibility, { passive: true });
+window.addEventListener("resize", updateTopbarScrollVisibility);
 
 // Initial render
 renderTrainerSlots();

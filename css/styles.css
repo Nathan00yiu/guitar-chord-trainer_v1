@@ -653,25 +653,28 @@ input[type="range"] {
     font-size: 0.95rem;
   }
 
-  .topbar {
+.topbar {
     position: sticky;
     top: 0;
     left: 0;
     right: 0;
     width: 100%;
-    padding: 10px 14px;
-    gap: 8px;
-    background-color: #161a22;
+    padding: 12px 14px;
+    gap: 10px;
+    background-color: #1b2230;
     border-bottom: 1px solid var(--border);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
+  .topbar.scrolled-hidden {
+    transform: translateY(-100%);
+    opacity: 0;
+    pointer-events: none;
   }
 
   .header-actions {
     width: 100%;
     justify-content: space-between;
     gap: 8px;
-  }
-
-  .fretboard-card.scrolled-hidden {
-    display: none;
   }
 }
