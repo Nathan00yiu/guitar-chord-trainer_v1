@@ -18,165 +18,203 @@
   <meta name="theme-color" content="#211812" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">♪</div>
-      <div>
-        <h1>Fretboard Studio</h1>
-        <p class="subtitle">Interactive Chord Library, Finger Placement &amp; Transition Trainer</p>
-      </div>
-    </div>
-
-    <div class="header-actions">
-      <div class="control-group">
-        <label for="keyFilter">Chord Family</label>
-        <select id="keyFilter" aria-label="Filter chords by root or family">
-          <option value="ALL">All Core Chords</option>
-          <option value="C">C Major</option>
-          <option value="G">G Major</option>
-          <option value="F">F Major</option>
-          <option value="D">D Major</option>
-          <option value="A">A Major</option>
-          <option value="E">E Major</option>
-          <option value="Am">A Minor</option>
-          <option value="Em">E Minor</option>
-          <option value="Dm">D Minor</option>
-        </select>
-      </div>
-
-      <button id="strumBtn" class="btn btn-primary" type="button">
-        <span>▶ Strum Chord</span>
-      </button>
-    </div>
-  </header>
-
-  <main class="layout">
-    <!-- Left Sidebar: Chord Selector -->
-    <aside class="panel chord-sidebar">
-      <div class="panel-header">
-        <h2>Chords</h2>
-        <span id="chordCount" class="badge">0</span>
-      </div>
-      <div id="chordList" class="chord-list" role="tablist" aria-label="Guitar chords"></div>
-    </aside>
-
-    <!-- Center Column: Fretboard & Finger Guide -->
-    <section class="panel stage-panel">
-      <div class="chord-hero">
+  <!-- HOME VIEW -->
+  <div id="homeView">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">♪</div>
         <div>
-          <div class="chord-title-row">
-            <h2 id="chordName" class="chord-name">C Major</h2>
-            <span id="chordSymbol" class="chord-pill">C</span>
-            <span id="chordDifficulty" class="difficulty-pill">Beginner</span>
-          </div>
-          <p id="chordNotes" class="chord-notes">Notes: C – E – G – C – E</p>
-        </div>
-        <div class="hero-buttons">
-          <button id="arpeggioBtn" class="btn btn-secondary" type="button">Arpeggiate</button>
-          <button id="toggleLabelsBtn" class="btn btn-ghost" type="button">Show: Fingers</button>
+          <h1>Fretboard Studio</h1>
+          <p class="subtitle">Interactive Chord Library, Finger Placement &amp; Transition Trainer</p>
         </div>
       </div>
 
-      <div class="workspace-grid">
-        <!-- Interactive Fretboard Diagram -->
-        <div class="fretboard-card">
-          <div class="card-top">
-            <h3>Interactive Fretboard</h3>
-            <span class="hint">Click any string to pluck</span>
-          </div>
-          <div id="fretboardContainer" class="fretboard-container"></div>
-          <div class="finger-legend">
-            <span><i class="dot f1"></i> 1 Index</span>
-            <span><i class="dot f2"></i> 2 Middle</span>
-            <span><i class="dot f3"></i> 3 Ring</span>
-            <span><i class="dot f4"></i> 4 Pinky</span>
-          </div>
+      <div class="header-actions">
+        <div class="control-group">
+          <label for="keyFilter">Chord Family</label>
+          <select id="keyFilter" aria-label="Filter chords by root or family">
+            <option value="ALL">All Core Chords</option>
+            <option value="C">C Major</option>
+            <option value="G">G Major</option>
+            <option value="F">F Major</option>
+            <option value="D">D Major</option>
+            <option value="A">A Major</option>
+            <option value="E">E Major</option>
+            <option value="Am">A Minor</option>
+            <option value="Em">E Minor</option>
+            <option value="Dm">D Minor</option>
+          </select>
         </div>
 
-        <!-- Reference Visual / Diagram Card -->
-        <div class="reference-card">
-          <div class="card-top">
-            <h3>Hand &amp; Chord Reference</h3>
-            <span id="refSourceLabel" class="hint">Visual Guide</span>
-          </div>
-          <div class="reference-media">
-            <img
-              id="chordReferenceImg"
-              src=""
-              alt="Guitar chord visual reference"
-              loading="lazy"
-            />
-            <div id="imageFallback" class="image-fallback hidden">
-              <p>Reference image unavailable offline — use the interactive fretboard &amp; finger steps beside it.</p>
-            </div>
-          </div>
-          <p id="chordCaption" class="reference-caption"></p>
-        </div>
-      </div>
-
-      <!-- Step-by-Step Finger Placement -->
-      <div class="steps-card">
-        <div class="card-top">
-          <h3>Step-by-Step Finger Placement</h3>
-          <span class="hint">Press just behind the fret wire</span>
-        </div>
-        <ol id="fingerSteps" class="steps-list"></ol>
-        <div id="commonMistake" class="callout">
-          <strong>Watch out:</strong> <span></span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Right Column: Chord Transition Trainer -->
-    <aside class="panel trainer-panel">
-      <div class="panel-header">
-        <h2>Transition Trainer</h2>
-        <span class="badge accent">Practice</span>
-      </div>
-      <p class="muted">Build muscle memory switching smoothly through up to 4 chords on the beat.</p>
-
-      <div class="progression-controls">
-        <span id="progressionCountLabel" class="hint">2 of 4 chords</span>
-        <div class="progression-btns">
-          <button id="removeChordSlotBtn" class="btn btn-ghost btn-xs" type="button" disabled>− Remove</button>
-          <button id="addChordSlotBtn" class="btn btn-secondary btn-xs" type="button">+ Add Chord</button>
-        </div>
-      </div>
-
-      <div id="progressionSlots" class="progression-slots" aria-label="Chord progression slots"></div>
-
-      <div class="metronome-box">
-        <div class="bpm-row">
-          <label for="bpmSlider">Tempo: <strong id="bpmValue">70</strong> BPM</label>
-          <input id="bpmSlider" type="range" min="45" max="140" value="70" />
-        </div>
-
-        <div class="beats-row" aria-label="Metronome beat indicator">
-          <span class="beat-dot" data-beat="0">1</span>
-          <span class="beat-dot" data-beat="1">2</span>
-          <span class="beat-dot" data-beat="2">3</span>
-          <span class="beat-dot" data-beat="3">4</span>
-        </div>
-
-        <div id="activeSwitchPrompt" class="switch-prompt">
-          Ready: <strong>C</strong> → <strong>G</strong>
-        </div>
-
-        <button id="metronomeBtn" class="btn btn-primary full-width" type="button">
-          Start Practice Loop
+        <button id="strumBtn" class="btn btn-primary" type="button">
+          <span>▶ Strum Chord</span>
         </button>
       </div>
+    </header>
 
-      <div class="tips-box">
-        <h3>Beginner Tips</h3>
-        <ul>
-          <li><strong>Anchor shared fingers:</strong> Keep fingers close to the strings when changing shapes.</li>
-          <li><strong>Arch your knuckles:</strong> Curve your fingers so you don't accidentally mute neighboring open strings.</li>
-          <li><strong>Check string by string:</strong> Pick each string slowly to verify every note rings clearly.</li>
-        </ul>
+    <main class="layout">
+      <!-- Left Sidebar: Chord Selector -->
+      <aside class="panel chord-sidebar">
+        <div class="panel-header">
+          <h2>Chords</h2>
+          <span id="chordCount" class="badge">0</span>
+        </div>
+        <div id="chordList" class="chord-list" role="tablist" aria-label="Guitar chords"></div>
+      </aside>
+
+      <!-- Center Column: Fretboard & Finger Guide -->
+      <section class="panel stage-panel">
+        <div class="chord-hero">
+          <div>
+            <div class="chord-title-row">
+              <h2 id="chordName" class="chord-name">C Major</h2>
+              <span id="chordSymbol" class="chord-pill">C</span>
+              <span id="chordDifficulty" class="difficulty-pill">Beginner</span>
+            </div>
+            <p id="chordNotes" class="chord-notes">Notes: C – E – G – C – E</p>
+          </div>
+          <div class="hero-buttons">
+            <button id="arpeggioBtn" class="btn btn-secondary" type="button">Arpeggiate</button>
+            <button id="toggleLabelsBtn" class="btn btn-ghost" type="button">Show: Fingers</button>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <!-- Interactive Fretboard Diagram -->
+          <div class="fretboard-card">
+            <div class="card-top">
+              <h3>Interactive Fretboard</h3>
+              <span class="hint">Click any string to pluck</span>
+            </div>
+            <div id="fretboardContainer" class="fretboard-container"></div>
+            <div class="finger-legend">
+              <span><i class="dot f1"></i> 1 Index</span>
+              <span><i class="dot f2"></i> 2 Middle</span>
+              <span><i class="dot f3"></i> 3 Ring</span>
+              <span><i class="dot f4"></i> 4 Pinky</span>
+            </div>
+          </div>
+
+          <!-- Reference Visual / Diagram Card -->
+          <div class="reference-card">
+            <div class="card-top">
+              <h3>Hand &amp; Chord Reference</h3>
+              <span id="refSourceLabel" class="hint">Visual Guide</span>
+            </div>
+            <div class="reference-media">
+              <img
+                id="chordReferenceImg"
+                src=""
+                alt="Guitar chord visual reference"
+                loading="lazy"
+              />
+              <div id="imageFallback" class="image-fallback hidden">
+                <p>Reference image unavailable offline — use the interactive fretboard &amp; finger steps beside it.</p>
+              </div>
+            </div>
+            <p id="chordCaption" class="reference-caption"></p>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Finger Placement -->
+        <div class="steps-card">
+          <div class="card-top">
+            <h3>Step-by-Step Finger Placement</h3>
+            <span class="hint">Press just behind the fret wire</span>
+          </div>
+          <ol id="fingerSteps" class="steps-list"></ol>
+          <div id="commonMistake" class="callout">
+            <strong>Watch out:</strong> <span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Launcher Card for Transition Trainer -->
+      <aside class="panel trainer-launcher-panel">
+        <div class="panel-header">
+          <h2>Transition Trainer</h2>
+          <span class="badge accent">Practice</span>
+        </div>
+        <p class="muted">Practice switching smoothly through up to 4 chords on the beat in a focused practice view.</p>
+        <button id="openPracticeBtn" class="btn btn-primary full-width" type="button">
+          Start Practice Loop
+        </button>
+      </aside>
+    </main>
+  </div>
+
+  <!-- PRACTICE SUBPAGE VIEW (Only Transition Trainer + Fretboard) -->
+  <section id="practiceView" class="practice-subpage hidden" aria-label="Chord Transition Practice">
+    <header class="practice-topbar">
+      <button id="backToHomeBtn" class="btn btn-secondary" type="button">
+        ← Back to Library
+      </button>
+      <div class="practice-title-group">
+        <h2>Transition Trainer</h2>
+        <span id="practiceChordTitle" class="chord-pill">C</span>
       </div>
-    </aside>
-  </main>
+      <button id="practiceToggleLabelsBtn" class="btn btn-ghost" type="button">
+        Show: Fingers
+      </button>
+    </header>
+
+    <div class="practice-layout">
+      <!-- Live Fretboard for Current Practice Chord -->
+      <div class="panel practice-fretboard-panel">
+        <div class="card-top">
+          <h3 id="practiceFretboardHeading">C Major</h3>
+          <span class="hint">Click any string to pluck</span>
+        </div>
+        <div id="practiceFretboardContainer" class="fretboard-container"></div>
+        <div class="finger-legend">
+          <span><i class="dot f1"></i> 1 Index</span>
+          <span><i class="dot f2"></i> 2 Middle</span>
+          <span><i class="dot f3"></i> 3 Ring</span>
+          <span><i class="dot f4"></i> 4 Pinky</span>
+        </div>
+      </div>
+
+      <!-- Transition Trainer Controls -->
+      <div class="panel trainer-panel">
+        <div class="panel-header">
+          <h2>Chord Progression</h2>
+          <span class="badge accent">2–4 Chords</span>
+        </div>
+
+        <div class="progression-controls">
+          <span id="progressionCountLabel" class="hint">2 of 4 chords</span>
+          <div class="progression-btns">
+            <button id="removeChordSlotBtn" class="btn btn-ghost btn-xs" type="button" disabled>− Remove</button>
+            <button id="addChordSlotBtn" class="btn btn-secondary btn-xs" type="button">+ Add Chord</button>
+          </div>
+        </div>
+
+        <div id="progressionSlots" class="progression-slots" aria-label="Chord progression slots"></div>
+
+        <div class="metronome-box">
+          <div class="bpm-row">
+            <label for="bpmSlider">Tempo: <strong id="bpmValue">70</strong> BPM</label>
+            <input id="bpmSlider" type="range" min="45" max="140" value="70" />
+          </div>
+
+          <div class="beats-row" aria-label="Metronome beat indicator">
+            <span class="beat-dot" data-beat="0">1</span>
+            <span class="beat-dot" data-beat="1">2</span>
+            <span class="beat-dot" data-beat="2">3</span>
+            <span class="beat-dot" data-beat="3">4</span>
+          </div>
+
+          <div id="activeSwitchPrompt" class="switch-prompt">
+            Ready: <strong>C</strong> → <strong>G</strong>
+          </div>
+
+          <button id="metronomeBtn" class="btn btn-primary full-width" type="button">
+            Pause Loop
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <script type="module" src="js/app.js"></script>
 </body>

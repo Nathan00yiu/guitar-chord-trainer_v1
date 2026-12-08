@@ -8,6 +8,7 @@ const MAX_TRAINER_CHORDS = 4;
 
 const state = {
   selectedChordId: CHORDS[0].id,
+  practiceChordId: CHORDS[0].id,
   familyFilter: "ALL",
   showNotes: false,
   trainerChordIds: [
@@ -16,7 +17,13 @@ const state = {
   ],
 };
 
-// DOM references
+// Views & Navigation
+const homeViewEl = document.getElementById("homeView");
+const practiceViewEl = document.getElementById("practiceView");
+const openPracticeBtn = document.getElementById("openPracticeBtn");
+const backToHomeBtn = document.getElementById("backToHomeBtn");
+
+// Home DOM references
 const chordListEl = document.getElementById("chordList");
 const chordCountEl = document.getElementById("chordCount");
 const keyFilterEl = document.getElementById("keyFilter");
@@ -34,6 +41,12 @@ const commonMistakeSpanEl = document.querySelector("#commonMistake span");
 const strumBtn = document.getElementById("strumBtn");
 const arpeggioBtn = document.getElementById("arpeggioBtn");
 const toggleLabelsBtn = document.getElementById("toggleLabelsBtn");
+
+// Practice Subpage DOM references
+const practiceChordTitleEl = document.getElementById("practiceChordTitle");
+const practiceFretboardHeadingEl = document.getElementById("practiceFretboardHeading");
+const practiceFretboardContainerEl = document.getElementById("practiceFretboardContainer");
+const practiceToggleLabelsBtn = document.getElementById("practiceToggleLabelsBtn");
 
 const progressionSlotsEl = document.getElementById("progressionSlots");
 const addChordSlotBtn = document.getElementById("addChordSlotBtn");
@@ -68,6 +81,21 @@ function highlightActiveSlot(activeIdx) {
   });
 }
 
+function renderPracticeFretboard() {
+  const chord = getChordById(state.practiceChordId);
+  practiceChordTitleEl.textContent = chord.symbol;
+  practiceFretboardHeadingEl.textContent = chord.name;
+
+  renderFretboard(practiceFretboardContainerEl, chord, OPEN_STRINGS, {
+    showNotes: state.showNotes,
+    onStringClick(stringIdx, fretVal) {
+      if (fretVal < 0) return;
+      const midi = OPEN_STRINGS[stringIdx].midi + fretVal;
+      guitarAudio.pluckMidi(midi, 0, 1.3, 0.25);
+    },
+  });
+}
+
 const trainer = new TransitionTrainer({
   onBeat(beatIndex, isAccent) {
     guitarAudio.playMetronomeTick(isAccent);
@@ -77,14 +105,14 @@ const trainer = new TransitionTrainer({
   },
   onSwitchChord(chord, nextChord, chordIdx) {
     if (!chord) return;
-    state.selectedChordId = chord.id;
-    renderAll();
+    state.practiceChordId = chord.id;
+    renderPracticeFretboard();
     highlightActiveSlot(chordIdx);
     guitarAudio.strumChord(OPEN_STRINGS, chord.frets);
     activeSwitchPromptEl.innerHTML = `Playing <strong>${chord.symbol}</strong> → Next: <strong>${nextChord.symbol}</strong>`;
   },
   onStateChange(running) {
-    metronomeBtn.textContent = running ? "Stop Practice Loop" : "Start Practice Loop";
+    metronomeBtn.textContent = running ? "Pause Loop" : "Resume Loop";
     if (!running) {
       beatDots.forEach((dot) => dot.classList.remove("active"));
       highlightActiveSlot(-1);
@@ -92,6 +120,25 @@ const trainer = new TransitionTrainer({
     }
   },
 });
+
+function openPracticeSubpage() {
+  homeViewEl.classList.add("hidden");
+  practiceViewEl.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "instant" });
+
+  state.practiceChordId = state.trainerChordIds[0] || CHORDS[0].id;
+  renderPracticeFretboard();
+  syncTrainerProgression();
+  trainer.start();
+}
+
+function closePracticeSubpage() {
+  trainer.stop();
+  practiceViewEl.classList.add("hidden");
+  homeViewEl.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  renderAll();
+}
 
 function getFilteredChords() {
   if (state.familyFilter === "ALL") return CHORDS;
@@ -174,6 +221,10 @@ function renderTrainerSlots() {
 
     select.addEventListener("change", (e) => {
       state.trainerChordIds[idx] = e.target.value;
+      if (!trainer.isRunning && idx === 0) {
+        state.practiceChordId = e.target.value;
+        renderPracticeFretboard();
+      }
       syncTrainerProgression();
     });
 
@@ -194,12 +245,22 @@ function syncTrainerProgression() {
   }
 }
 
+function syncLabelToggleButtons() {
+  const labelText = state.showNotes ? "Show: Notes" : "Show: Fingers";
+  toggleLabelsBtn.textContent = labelText;
+  practiceToggleLabelsBtn.textContent = labelText;
+}
+
 function renderAll() {
   renderChordSidebar();
   renderChordDetails();
+  renderPracticeFretboard();
 }
 
 // Event listeners
+openPracticeBtn.addEventListener("click", openPracticeSubpage);
+backToHomeBtn.addEventListener("click", closePracticeSubpage);
+
 keyFilterEl.addEventListener("change", (e) => {
   state.familyFilter = e.target.value;
   const filtered = getFilteredChords();
@@ -219,11 +280,15 @@ arpeggioBtn.addEventListener("click", () => {
   guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { arpeggio: true });
 });
 
-toggleLabelsBtn.addEventListener("click", () => {
+function handleToggleLabels() {
   state.showNotes = !state.showNotes;
-  toggleLabelsBtn.textContent = state.showNotes ? "Show: Notes" : "Show: Fingers";
+  syncLabelToggleButtons();
   renderChordDetails();
-});
+  renderPracticeFretboard();
+}
+
+toggleLabelsBtn.addEventListener("click", handleToggleLabels);
+practiceToggleLabelsBtn.addEventListener("click", handleToggleLabels);
 
 chordReferenceImgEl.addEventListener("error", () => {
   chordReferenceImgEl.classList.add("hidden");
@@ -264,7 +329,7 @@ function getScrollPosition() {
 }
 
 function updateTopbarScrollVisibility() {
-  if (!topbarEl) return;
+  if (!topbarEl || homeViewEl.classList.contains("hidden")) return;
   const isMobile = window.matchMedia("(max-width: 820px)").matches;
   const shouldHide = isMobile && getScrollPosition() > SCROLL_HIDE_THRESHOLD;
   topbarEl.classList.toggle("scrolled-hidden", shouldHide);
@@ -275,6 +340,7 @@ document.addEventListener("scroll", updateTopbarScrollVisibility, { passive: tru
 window.addEventListener("resize", updateTopbarScrollVisibility);
 
 // Initial render
+syncLabelToggleButtons();
 renderTrainerSlots();
 syncTrainerProgression();
 renderAll();
