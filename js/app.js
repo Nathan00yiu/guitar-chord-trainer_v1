@@ -45,6 +45,9 @@ const metronomeBtn = document.getElementById("metronomeBtn");
 const activeSwitchPromptEl = document.getElementById("activeSwitchPrompt");
 const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
 
+const fretboardCardEl = document.querySelector(".fretboard-card");
+const SCROLL_HIDE_THRESHOLD = 140;
+
 function getChordById(id) {
   return CHORDS.find((c) => c.id === id) || CHORDS[0];
 }
@@ -250,6 +253,16 @@ bpmSlider.addEventListener("input", (e) => {
 metronomeBtn.addEventListener("click", () => {
   trainer.toggle();
 });
+
+function updateFretboardScrollVisibility() {
+  if (!fretboardCardEl) return;
+  const isMobile = window.matchMedia("(max-width: 820px)").matches;
+  const shouldHide = isMobile && window.scrollY > SCROLL_HIDE_THRESHOLD;
+  fretboardCardEl.classList.toggle("scrolled-hidden", shouldHide);
+}
+
+window.addEventListener("scroll", updateFretboardScrollVisibility, { passive: true });
+window.addEventListener("resize", updateFretboardScrollVisibility);
 
 // Initial render
 renderTrainerSlots();

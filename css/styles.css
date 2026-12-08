@@ -320,6 +320,11 @@ select:focus {
   padding: 14px;
 }
 
+.fretboard-card {
+  transition: opacity 0.2s ease, max-height 0.25s ease, padding 0.25s ease, margin 0.25s ease, border-width 0.25s ease;
+  overflow: hidden;
+}
+
 .card-top {
   display: flex;
   align-items: center;
@@ -641,5 +646,31 @@ input[type="range"] {
 
   .chord-item-symbol {
     font-size: 0.95rem;
+  }
+
+  .topbar {
+    width: 100%;
+    left: 0;
+    right: 0;
+    padding: 12px 14px;
+    gap: 10px;
+    background: #12151c;
+    backdrop-filter: none;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .fretboard-card.scrolled-hidden {
+    opacity: 0;
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    border-width: 0;
+    pointer-events: none;
   }
 }
