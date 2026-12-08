@@ -594,3 +594,52 @@ input[type="range"] {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 820px) {
+  .layout {
+    grid-template-columns: 1fr;
+    padding: 14px 14px 28px;
+    gap: 14px;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Compact chord sidebar on mobile */
+  .chord-sidebar {
+    padding: 12px 14px;
+  }
+
+  .chord-sidebar .panel-header {
+    margin-bottom: 10px;
+  }
+
+  /* Horizontal left-to-right scrollable chord strip */
+  .chord-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chord-item {
+    flex: 0 0 auto;
+    width: auto;
+    justify-content: center;
+    padding: 8px 14px;
+    border-radius: 999px;
+  }
+
+  /* Hide full names like "C Major" on mobile */
+  .chord-item-name {
+    display: none;
+  }
+
+  .chord-item-symbol {
+    font-size: 0.95rem;
+  }
+}
