@@ -24,8 +24,9 @@ export function loadCustomChords() {
 export function saveCustomChords(chords) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(chords));
+    return true;
   } catch {
-    // Ignore storage quota errors
+    return false;
   }
 }
 
