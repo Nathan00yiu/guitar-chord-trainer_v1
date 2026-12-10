@@ -2,9 +2,19 @@ import { CHORDS, OPEN_STRINGS } from "../data/chords.js";
 import { guitarAudio } from "./audio.js";
 import { renderFretboard } from "./fretboard.js";
 import { TransitionTrainer } from "./trainer.js";
+import {
+  loadCustomChords,
+  saveCustomChords,
+  createCustomChord,
+  deriveNotesFromFrets,
+} from "./customChords.js";
 
 const MIN_TRAINER_CHORDS = 2;
 const MAX_TRAINER_CHORDS = 4;
+const DEFAULT_FRETS = [0, 3, 2, 0, 0, 0];
+const DEFAULT_FINGERS = [0, 3, 2, 0, 0, 0];
+
+let customChords = loadCustomChords();
 
 const state = {
   selectedChordId: CHORDS[0].id,
@@ -61,8 +71,55 @@ const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
 const topbarEl = document.querySelector(".topbar");
 const SCROLL_HIDE_THRESHOLD = 90;
 
+// Custom Chord Modal DOM references
+const openCustomChordBtn = document.getElementById("openCustomChordBtn");
+const customChordModalEl = document.getElementById("customChordModal");
+const closeCustomChordBtn = document.getElementById("closeCustomChordBtn");
+const cancelCustomChordBtn = document.getElementById("cancelCustomChordBtn");
+const customChordFormEl = document.getElementById("customChordForm");
+const customSymbolInput = document.getElementById("customSymbolInput");
+const customNameInput = document.getElementById("customNameInput");
+const customFamilyInput = document.getElementById("customFamilyInput");
+const customDifficultyInput = document.getElementById("customDifficultyInput");
+const customNotesInput = document.getElementById("customNotesInput");
+const customMistakeInput = document.getElementById("customMistakeInput");
+const customPhotoInput = document.getElementById("customPhotoInput");
+const clearCustomPhotoBtn = document.getElementById("clearCustomPhotoBtn");
+const customChordPreviewFretboardEl = document.getElementById("customChordPreviewFretboard");
+const customPreviewFingerLegendEl = document.getElementById("customPreviewFingerLegend");
+const customPreviewTrashBinEl = document.getElementById("customPreviewTrashBin");
+
+const clearAllFretsBtn = document.getElementById("clearAllFretsBtn");
+const resetStarterFretsBtn = document.getElementById("resetStarterFretsBtn");
+const customStringSummaryEl = document.getElementById("customStringSummary");
+
+let pendingDeleteChordId = null;
+let draftImageDataUrl = "";
+let draftFrets = [...DEFAULT_FRETS];
+let draftFingers = [...DEFAULT_FINGERS];
+let selectedEditorFinger = 1;
+let draggedStringIdx = null;
+let pointerDownPos = null;
+let didDragNote = false;
+
+function getAllChords() {
+  return [...CHORDS, ...customChords];
+}
+
 function getChordById(id) {
-  return CHORDS.find((c) => c.id === id) || CHORDS[0];
+  const all = getAllChords();
+  return all.find((c) => c.id === id) || all[0];
+}
+
+function getFilteredChords() {
+  const all = getAllChords();
+  if (state.familyFilter === "ALL") return all;
+  if (state.familyFilter === "CUSTOM") return all.filter((c) => c.isCustom);
+  return all.filter((c) => c.family === state.familyFilter);
+}
+
+function getSelectedChord() {
+  return getChordById(state.selectedChordId);
 }
 
 function getTrainerChords() {
@@ -140,15 +197,6 @@ function closePracticeSubpage() {
   renderAll();
 }
 
-function getFilteredChords() {
-  if (state.familyFilter === "ALL") return CHORDS;
-  return CHORDS.filter((c) => c.family === state.familyFilter);
-}
-
-function getSelectedChord() {
-  return getChordById(state.selectedChordId);
-}
-
 function renderChordSidebar() {
   const list = getFilteredChords();
   chordCountEl.textContent = String(list.length);
@@ -158,15 +206,57 @@ function renderChordSidebar() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `chord-item ${chord.id === state.selectedChordId ? "active" : ""}`;
+
+    const isConfirming = chord.isCustom && pendingDeleteChordId === chord.id;
+    const deleteBtnHtml = chord.isCustom
+      ? `<button type="button" class="delete-custom-btn ${isConfirming ? "confirming" : ""}" title="${isConfirming ? "Click again to confirm delete" : "Delete custom chord"}" aria-label="${isConfirming ? `Confirm delete ${chord.symbol}` : `Delete ${chord.symbol}`}">${isConfirming ? "Confirm?" : "×"}</button>`
+      : "";
+
     btn.innerHTML = `
       <span class="chord-item-symbol">${chord.symbol}</span>
-      <span class="chord-item-name">${chord.name}</span>
+      <span class="chord-item-actions">
+        <span class="chord-item-name">${chord.name}</span>
+        ${deleteBtnHtml}
+      </span>
     `;
+
     btn.addEventListener("click", () => {
+      if (pendingDeleteChordId !== null) {
+        pendingDeleteChordId = null;
+      }
       state.selectedChordId = chord.id;
       renderAll();
       guitarAudio.strumChord(OPEN_STRINGS, chord.frets);
     });
+
+    const deleteBtn = btn.querySelector(".delete-custom-btn");
+    if (deleteBtn) {
+      deleteBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+
+        if (pendingDeleteChordId !== chord.id) {
+          pendingDeleteChordId = chord.id;
+          renderChordSidebar();
+          return;
+        }
+
+        pendingDeleteChordId = null;
+        customChords = customChords.filter((c) => c.id !== chord.id);
+        saveCustomChords(customChords);
+
+        if (state.selectedChordId === chord.id) {
+          state.selectedChordId = CHORDS[0].id;
+        }
+        state.trainerChordIds = state.trainerChordIds.map((id) =>
+          id === chord.id ? CHORDS[0].id : id
+        );
+
+        renderTrainerSlots();
+        syncTrainerProgression();
+        renderAll();
+      });
+    }
+
     chordListEl.appendChild(btn);
   });
 }
@@ -188,19 +278,24 @@ function renderChordDetails() {
     },
   });
 
-  imageFallbackEl.classList.add("hidden");
-  chordReferenceImgEl.classList.remove("hidden");
-  if (chordReferenceImgEl.src !== chord.imageUrl) {
+  if (chord.imageUrl) {
+    imageFallbackEl.classList.add("hidden");
+    chordReferenceImgEl.classList.remove("hidden");
+    chordReferenceImgEl.alt = `${chord.name} guitar visual reference`;
     chordReferenceImgEl.src = chord.imageUrl;
+  } else {
+    chordReferenceImgEl.classList.add("hidden");
+    chordReferenceImgEl.removeAttribute("src");
+    imageFallbackEl.classList.remove("hidden");
   }
-  chordReferenceImgEl.alt = `${chord.name} guitar visual reference`;
-  chordCaptionEl.textContent = chord.caption;
 
+  chordCaptionEl.textContent = chord.caption;
   fingerStepsEl.innerHTML = chord.steps.map((step) => `<li>${step}</li>`).join("");
   commonMistakeSpanEl.textContent = chord.mistake;
 }
 
 function renderTrainerSlots() {
+  const allChords = getAllChords();
   progressionSlotsEl.innerHTML = "";
 
   state.trainerChordIds.forEach((chordId, idx) => {
@@ -214,7 +309,7 @@ function renderTrainerSlots() {
     const select = document.createElement("select");
     select.setAttribute("aria-label", `Chord slot ${idx + 1}`);
 
-    CHORDS.forEach((chord) => {
+    allChords.forEach((chord) => {
       const opt = new Option(chord.symbol, chord.id, chord.id === chordId, chord.id === chordId);
       select.add(opt);
     });
@@ -257,11 +352,450 @@ function renderAll() {
   renderPracticeFretboard();
 }
 
+function syncEditorFingerButtons() {
+  if (!customPreviewFingerLegendEl) return;
+  customPreviewFingerLegendEl.querySelectorAll("[data-editor-finger]").forEach((btn) => {
+    const num = Number(btn.dataset.editorFinger);
+    btn.classList.toggle("active", num === selectedEditorFinger);
+  });
+}
+
+customPreviewFingerLegendEl?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-editor-finger]");
+  if (!btn) return;
+  selectedEditorFinger = Number(btn.dataset.editorFinger) || 1;
+  syncEditorFingerButtons();
+});
+
+function renderNutToggleStrip() {
+  if (!customChordPreviewFretboardEl) return;
+  const existing = customChordPreviewFretboardEl.querySelector(".nut-toggle-strip");
+  if (existing) existing.remove();
+
+  const strip = document.createElement("div");
+  strip.className = "nut-toggle-strip";
+  strip.setAttribute("aria-label", "Toggle open or muted strings at nut");
+
+  for (let s = 0; s < 6; s++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isMuted = draftFrets[s] < 0;
+    const isOpen = draftFrets[s] === 0;
+    btn.className = `nut-toggle-btn ${isMuted ? "is-muted" : isOpen ? "is-open" : ""}`;
+    btn.textContent = isMuted ? "X" : isOpen ? "O" : "●";
+    btn.title = isMuted
+      ? "Muted (X) — click for Open (O)"
+      : isOpen
+      ? "Open (O) — click for Muted (X)"
+      : "Fretted — click to set Open (O)";
+
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (draftFrets[s] > 0) {
+        draftFrets[s] = 0;
+        draftFingers[s] = 0;
+      } else if (draftFrets[s] === 0) {
+        draftFrets[s] = -1;
+        draftFingers[s] = 0;
+      } else {
+        draftFrets[s] = 0;
+        draftFingers[s] = 0;
+      }
+      renderCustomChordPreview();
+      if (draftFrets[s] === 0) {
+        guitarAudio.pluckMidi(OPEN_STRINGS[s].midi, 0, 1.1, 0.2);
+      }
+    });
+
+    strip.appendChild(btn);
+  }
+
+  customChordPreviewFretboardEl.prepend(strip);
+}
+
+function renderStringSummary() {
+  if (!customStringSummaryEl) return;
+  customStringSummaryEl.innerHTML = "";
+
+  for (let s = 0; s < 6; s++) {
+    const fret = draftFrets[s];
+    const stringLabel = (OPEN_STRINGS[s]?.label || "").replace(/[0-9]/g, "") || `S${6 - s}`;
+    const isMuted = fret < 0;
+    const isOpen = fret === 0;
+
+    const cell = document.createElement("div");
+    cell.className = "string-summary-cell";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "string-summary-name";
+    nameEl.textContent = stringLabel;
+
+    const valEl = document.createElement("span");
+    valEl.className = `string-summary-val ${
+      isMuted ? "is-muted" : isOpen ? "is-open" : "is-fretted"
+    }`;
+    valEl.textContent = isMuted ? "X" : isOpen ? "O" : String(fret);
+
+    cell.append(nameEl, valEl);
+    customStringSummaryEl.appendChild(cell);
+  }
+}
+
+function readCustomFormDraft() {
+  const symbol = (customSymbolInput.value || "Custom").trim() || "Custom";
+  const name = (customNameInput.value || symbol).trim() || symbol;
+  const notes =
+    customNotesInput.value && customNotesInput.value.trim()
+      ? customNotesInput.value.trim()
+      : deriveNotesFromFrets(draftFrets, OPEN_STRINGS);
+
+  return {
+    id: "preview_custom_chord",
+    name,
+    symbol,
+    notes,
+    frets: [...draftFrets],
+    fingers: [...draftFingers],
+  };
+}
+
+function renderCustomChordPreview() {
+  if (!customChordPreviewFretboardEl) return;
+  const draftChord = readCustomFormDraft();
+  renderFretboard(customChordPreviewFretboardEl, draftChord, OPEN_STRINGS, {
+    showNotes: state.showNotes,
+    onStringClick() {
+      // Handled by pointerdown/pointerup so click vs. drag doesn't double-fire
+    },
+  });
+  renderNutToggleStrip();
+  renderStringSummary();
+}
+
+function pointToStringAndFret(clientX, clientY) {
+  const svg = customChordPreviewFretboardEl?.querySelector("svg");
+  if (!svg) return null;
+
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+
+  const viewBox = svg.viewBox?.baseVal;
+  const vbWidth = viewBox && viewBox.width ? viewBox.width : rect.width;
+  const vbHeight = viewBox && viewBox.height ? viewBox.height : rect.height;
+
+  const vx = ((clientX - rect.left) / rect.width) * vbWidth;
+  const vy = ((clientY - rect.top) / rect.height) * vbHeight;
+
+  const leftMargin = vbWidth * 0.16;
+  const rightMargin = vbWidth * 0.9;
+  const topNutY = vbHeight * 0.22;
+  const bottomFretY = vbHeight * 0.88;
+
+  if (vx < leftMargin - 14 || vx > rightMargin + 14) return null;
+  if (vy < topNutY - 12 || vy > bottomFretY + 12) return null;
+
+  const stringSpacing = (rightMargin - leftMargin) / 5;
+  const rawString = Math.round((vx - leftMargin) / stringSpacing);
+  const stringIdx = Math.max(0, Math.min(5, rawString));
+
+  const fretHeight = (bottomFretY - topNutY) / 5;
+  const rawFret = Math.floor((vy - topNutY) / fretHeight) + 1;
+  const fret = Math.max(1, Math.min(5, rawFret));
+
+  return { stringIdx, fret };
+}
+
+function isPointOverTrashBin(clientX, clientY) {
+  if (!customPreviewTrashBinEl) return false;
+  const rect = customPreviewTrashBinEl.getBoundingClientRect();
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
+  );
+}
+
+function removeNoteFromString(stringIdx) {
+  if (stringIdx === null || stringIdx === undefined) return;
+  draftFrets[stringIdx] = 0;
+  draftFingers[stringIdx] = 0;
+  renderCustomChordPreview();
+}
+
+function updateHoverHighlight(targetCell) {
+  customChordPreviewFretboardEl
+    ?.querySelectorAll(".editor-hover-cell")
+    .forEach((el) => el.remove());
+
+  if (!targetCell) return;
+  const svg = customChordPreviewFretboardEl?.querySelector("svg");
+  if (!svg) return;
+
+  const padLeft = 36;
+  const padTop = 44;
+  const boardWidth = 190;
+  const boardHeight = 215;
+  const stringGap = boardWidth / 5;
+  const fretGap = boardHeight / 5;
+
+  const cx = padLeft + targetCell.stringIdx * stringGap;
+  const cy = padTop + (targetCell.fret - 0.5) * fretGap;
+
+  const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  ring.setAttribute("class", "editor-hover-cell");
+  ring.setAttribute("cx", String(cx));
+  ring.setAttribute("cy", String(cy));
+  ring.setAttribute("r", "14");
+  ring.setAttribute("fill", "rgba(245, 158, 11, 0.2)");
+  ring.setAttribute("stroke", "#f59e0b");
+  ring.setAttribute("stroke-width", "1.75");
+  ring.setAttribute("stroke-dasharray", "3 2");
+  svg.appendChild(ring);
+}
+
+function clearEditorDragState() {
+  draggedStringIdx = null;
+  pointerDownPos = null;
+  didDragNote = false;
+  customChordPreviewFretboardEl?.classList.remove("is-dragging-note");
+  customPreviewTrashBinEl?.classList.remove("drag-active", "drag-over");
+  updateHoverHighlight(null);
+}
+
+customChordPreviewFretboardEl?.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".nut-toggle-btn")) return;
+
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+  didDragNote = false;
+
+  const hit = pointToStringAndFret(e.clientX, e.clientY);
+  if (!hit) return;
+
+  draggedStringIdx = hit.stringIdx;
+  customPreviewTrashBinEl?.classList.add("drag-active");
+
+  if (draftFrets[hit.stringIdx] <= 0) {
+    draftFrets[hit.stringIdx] = hit.fret;
+    draftFingers[hit.stringIdx] = selectedEditorFinger;
+    renderCustomChordPreview();
+    const midi = OPEN_STRINGS[hit.stringIdx].midi + hit.fret;
+    guitarAudio.pluckMidi(midi, 0, 1.2, 0.22);
+  } else {
+    customChordPreviewFretboardEl?.classList.add("is-dragging-note");
+  }
+});
+
+document.addEventListener("pointermove", (e) => {
+  if (draggedStringIdx === null || !pointerDownPos) return;
+
+  const movedDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (movedDist > 6) {
+    didDragNote = true;
+    customChordPreviewFretboardEl?.classList.add("is-dragging-note");
+  }
+
+  const overTrash = isPointOverTrashBin(e.clientX, e.clientY);
+  customPreviewTrashBinEl?.classList.toggle("drag-over", overTrash);
+  updateHoverHighlight(overTrash ? null : pointToStringAndFret(e.clientX, e.clientY));
+});
+
+document.addEventListener("pointerup", (e) => {
+  if (draggedStringIdx === null) return;
+
+  const sourceString = draggedStringIdx;
+  const wasDragging = didDragNote;
+  const overTrash = isPointOverTrashBin(e.clientX, e.clientY);
+
+  clearEditorDragState();
+
+  if (!wasDragging) {
+    const hit = pointToStringAndFret(e.clientX, e.clientY);
+    if (hit && hit.stringIdx === sourceString && draftFrets[sourceString] > 0) {
+      if (draftFingers[sourceString] === selectedEditorFinger && draftFrets[sourceString] === hit.fret) {
+        removeNoteFromString(sourceString);
+      } else {
+        draftFrets[sourceString] = hit.fret;
+        draftFingers[sourceString] = selectedEditorFinger;
+        renderCustomChordPreview();
+        const midi = OPEN_STRINGS[sourceString].midi + hit.fret;
+        guitarAudio.pluckMidi(midi, 0, 1.2, 0.22);
+      }
+    }
+    return;
+  }
+
+  if (overTrash) {
+    removeNoteFromString(sourceString);
+    return;
+  }
+
+  const target = pointToStringAndFret(e.clientX, e.clientY);
+  if (target) {
+    const movingFinger = draftFingers[sourceString] || selectedEditorFinger;
+    draftFrets[sourceString] = 0;
+    draftFingers[sourceString] = 0;
+
+    draftFrets[target.stringIdx] = target.fret;
+    draftFingers[target.stringIdx] = movingFinger;
+    renderCustomChordPreview();
+
+    const midi = OPEN_STRINGS[target.stringIdx].midi + target.fret;
+    guitarAudio.pluckMidi(midi, 0, 1.2, 0.22);
+  }
+});
+
+clearAllFretsBtn?.addEventListener("click", () => {
+  draftFrets = [0, 0, 0, 0, 0, 0];
+  draftFingers = [0, 0, 0, 0, 0, 0];
+  renderCustomChordPreview();
+});
+
+resetStarterFretsBtn?.addEventListener("click", () => {
+  draftFrets = [...DEFAULT_FRETS];
+  draftFingers = [...DEFAULT_FINGERS];
+  renderCustomChordPreview();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (customChordModalEl.classList.contains("hidden")) return;
+  const tag = document.activeElement?.tagName?.toLowerCase();
+  const isTyping = tag === "input" || tag === "select" || tag === "textarea";
+
+  if (e.key === "Escape") {
+    closeCustomChordModal();
+    return;
+  }
+
+  if (!isTyping && ["1", "2", "3", "4"].includes(e.key)) {
+    selectedEditorFinger = Number(e.key);
+    syncEditorFingerButtons();
+  }
+});
+
+function compressImageFileToDataUrl(file, maxWidth = 480, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function resetCustomPhotoDraft() {
+  draftImageDataUrl = "";
+  if (customPhotoInput) customPhotoInput.value = "";
+  if (clearCustomPhotoBtn) clearCustomPhotoBtn.classList.add("hidden");
+}
+
+function resetCustomEditorDraft() {
+  draftFrets = [...DEFAULT_FRETS];
+  draftFingers = [...DEFAULT_FINGERS];
+  selectedEditorFinger = 1;
+  clearEditorDragState();
+  syncEditorFingerButtons();
+}
+
+// Custom chord modal listeners
+function openCustomChordModal() {
+  pendingDeleteChordId = null;
+  selectedEditorFinger = 1;
+  syncEditorFingerButtons();
+  renderChordSidebar();
+  customChordModalEl.classList.remove("hidden");
+  renderCustomChordPreview();
+  customSymbolInput.focus();
+}
+
+function closeCustomChordModal() {
+  pendingDeleteChordId = null;
+  clearEditorDragState();
+  customChordModalEl.classList.add("hidden");
+}
+
+openCustomChordBtn.addEventListener("click", openCustomChordModal);
+closeCustomChordBtn.addEventListener("click", closeCustomChordModal);
+cancelCustomChordBtn.addEventListener("click", closeCustomChordModal);
+
+customChordModalEl.addEventListener("click", (e) => {
+  if (e.target === customChordModalEl) closeCustomChordModal();
+});
+
+if (customPhotoInput) {
+  customPhotoInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      draftImageDataUrl = await compressImageFileToDataUrl(file);
+      if (clearCustomPhotoBtn) clearCustomPhotoBtn.classList.remove("hidden");
+    } catch {
+      draftImageDataUrl = "";
+    }
+  });
+}
+
+if (clearCustomPhotoBtn) {
+  clearCustomPhotoBtn.addEventListener("click", resetCustomPhotoDraft);
+}
+
+customChordFormEl.addEventListener("input", renderCustomChordPreview);
+customChordFormEl.addEventListener("change", renderCustomChordPreview);
+
+customChordFormEl.addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  const newChord = createCustomChord({
+    symbol: customSymbolInput.value,
+    name: customNameInput.value,
+    family: customFamilyInput.value,
+    difficulty: customDifficultyInput.value,
+    notes: customNotesInput.value,
+    mistake: customMistakeInput.value,
+    frets: draftFrets,
+    fingers: draftFingers,
+    openStrings: OPEN_STRINGS,
+    imageDataUrl: draftImageDataUrl,
+  });
+
+  customChords = [...customChords, newChord];
+  const saved = saveCustomChords(customChords);
+  if (!saved) {
+    customChords = customChords.filter((c) => c.id !== newChord.id);
+    alert("Could not save custom chord because browser storage is full. Try a smaller photo.");
+    return;
+  }
+
+  state.selectedChordId = newChord.id;
+  resetCustomPhotoDraft();
+  resetCustomEditorDraft();
+  customChordFormEl.reset();
+  closeCustomChordModal();
+
+  renderTrainerSlots();
+  syncTrainerProgression();
+  renderAll();
+  guitarAudio.strumChord(OPEN_STRINGS, newChord.frets);
+});
+
 // Event listeners
 openPracticeBtn.addEventListener("click", openPracticeSubpage);
 backToHomeBtn.addEventListener("click", closePracticeSubpage);
 
 keyFilterEl.addEventListener("change", (e) => {
+  pendingDeleteChordId = null;
   state.familyFilter = e.target.value;
   const filtered = getFilteredChords();
   if (filtered.length && !filtered.some((c) => c.id === state.selectedChordId)) {
@@ -285,6 +819,9 @@ function handleToggleLabels() {
   syncLabelToggleButtons();
   renderChordDetails();
   renderPracticeFretboard();
+  if (!customChordModalEl.classList.contains("hidden")) {
+    renderCustomChordPreview();
+  }
 }
 
 toggleLabelsBtn.addEventListener("click", handleToggleLabels);
@@ -297,7 +834,8 @@ chordReferenceImgEl.addEventListener("error", () => {
 
 addChordSlotBtn.addEventListener("click", () => {
   if (state.trainerChordIds.length >= MAX_TRAINER_CHORDS) return;
-  const nextChord = CHORDS[state.trainerChordIds.length % CHORDS.length] || CHORDS[0];
+  const allChords = getAllChords();
+  const nextChord = allChords[state.trainerChordIds.length % allChords.length] || allChords[0];
   state.trainerChordIds.push(nextChord.id);
   renderTrainerSlots();
   syncTrainerProgression();
@@ -340,6 +878,7 @@ document.addEventListener("scroll", updateTopbarScrollVisibility, { passive: tru
 window.addEventListener("resize", updateTopbarScrollVisibility);
 
 // Initial render
+syncEditorFingerButtons();
 syncLabelToggleButtons();
 renderTrainerSlots();
 syncTrainerProgression();
