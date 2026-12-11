@@ -66,16 +66,16 @@
         <div id="chordList" class="chord-list" role="tablist" aria-label="Guitar chords"></div>
       </aside>
 
-      <!-- Center Column: Fretboard & Finger Guide -->
+      <!-- Center Column: Category Voicings & Finger Guide -->
       <section class="panel stage-panel">
         <div class="chord-hero">
           <div>
             <div class="chord-title-row">
               <h2 id="chordName" class="chord-name">C Major</h2>
               <span id="chordSymbol" class="chord-pill">C</span>
-              <span id="chordDifficulty" class="difficulty-pill">Beginner</span>
+              <span id="chordDifficulty" class="difficulty-pill">3 ways to play</span>
             </div>
-            <p id="chordNotes" class="chord-notes">Notes: C – E – G – C – E</p>
+            <p id="chordNotes" class="chord-notes">Active voicing: C Major (Open) · Notes: C – E – G – C – E</p>
           </div>
           <div class="hero-buttons">
             <button id="arpeggioBtn" class="btn btn-secondary" type="button">Arpeggiate</button>
@@ -83,22 +83,19 @@
           </div>
         </div>
 
-        <div class="workspace-grid">
-          <!-- Interactive Fretboard Diagram -->
-          <div class="fretboard-card">
-            <div class="card-top">
-              <h3>Interactive Fretboard</h3>
-              <span class="hint">Click any string to pluck</span>
-            </div>
-            <div id="fretboardContainer" class="fretboard-container"></div>
-            <div class="finger-legend">
-              <span><i class="dot f1"></i> 1 Index</span>
-              <span><i class="dot f2"></i> 2 Middle</span>
-              <span><i class="dot f3"></i> 3 Ring</span>
-              <span><i class="dot f4"></i> 4 Pinky</span>
+        <!-- All Voicings in the Selected Category -->
+        <div class="category-voicings-block">
+          <div class="card-top">
+            <h3 id="categoryVoicingsHeading">Ways to Play This Chord</h3>
+            <div class="voicings-toolbar">
+              <span class="hint">Click a chord to expand its fretboard</span>
+              <button id="toggleAllVoicingsBtn" class="btn btn-ghost btn-xs" type="button">Expand All</button>
             </div>
           </div>
+          <div id="categoryVoicingsGrid" class="category-voicings-grid"></div>
+        </div>
 
+        <div class="workspace-grid">
           <!-- Reference Visual / Diagram Card -->
           <div class="reference-card">
             <div class="card-top">
@@ -118,17 +115,17 @@
             </div>
             <p id="chordCaption" class="reference-caption"></p>
           </div>
-        </div>
 
-        <!-- Step-by-Step Finger Placement -->
-        <div class="steps-card">
-          <div class="card-top">
-            <h3>Step-by-Step Finger Placement</h3>
-            <span class="hint">Press just behind the fret wire</span>
-          </div>
-          <ol id="fingerSteps" class="steps-list"></ol>
-          <div id="commonMistake" class="callout">
-            <strong>Watch out:</strong> <span></span>
+          <!-- Step-by-Step Finger Placement -->
+          <div class="steps-card">
+            <div class="card-top">
+              <h3 id="stepsCardHeading">Step-by-Step Finger Placement</h3>
+              <span class="hint">Press just behind the fret wire</span>
+            </div>
+            <ol id="fingerSteps" class="steps-list"></ol>
+            <div id="commonMistake" class="callout">
+              <strong>Watch out:</strong> <span></span>
+            </div>
           </div>
         </div>
       </section>

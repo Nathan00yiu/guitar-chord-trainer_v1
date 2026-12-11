@@ -1060,4 +1060,138 @@ input[type="range"] {
     justify-content: space-between;
     gap: 8px;
   }
+
+  .chord-way-count {
+    display: none;
+  }
+
+  .category-voicings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Category Voicings Grid (Same-Category Chords on One Page) */
+.chord-way-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.chord-item.active .chord-way-count {
+  color: var(--accent);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.category-voicings-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voicings-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.category-voicings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.voicing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.voicing-card.collapsed {
+  gap: 0;
+}
+
+.voicing-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voicing-card-body.hidden {
+  display: none;
+}
+
+.voicing-toggle-btn {
+  white-space: nowrap;
+}
+
+.voicing-card:hover {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.voicing-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35), 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.voicing-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voicing-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.voicing-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.voicing-notes {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.voicing-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.voicing-caption {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--muted);
+  flex: 1;
+}
+
+.voicing-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.voicing-actions .btn {
+  flex: 1;
 }

@@ -22,6 +22,7 @@ const state = {
   practiceChordId: CHORDS[0].id,
   familyFilter: "ALL",
   showNotes: false,
+  expandedVoicingIds: new Set([CHORDS[0].id]),
   trainerChordIds: [
     CHORDS[0].id,
     (CHORDS[1] || CHORDS[0]).id,
@@ -42,7 +43,10 @@ const chordNameEl = document.getElementById("chordName");
 const chordSymbolEl = document.getElementById("chordSymbol");
 const chordDifficultyEl = document.getElementById("chordDifficulty");
 const chordNotesEl = document.getElementById("chordNotes");
-const fretboardContainerEl = document.getElementById("fretboardContainer");
+const categoryVoicingsGridEl = document.getElementById("categoryVoicingsGrid");
+const categoryVoicingsHeadingEl = document.getElementById("categoryVoicingsHeading");
+const toggleAllVoicingsBtn = document.getElementById("toggleAllVoicingsBtn");
+const stepsCardHeadingEl = document.getElementById("stepsCardHeading");
 const chordReferenceImgEl = document.getElementById("chordReferenceImg");
 const imageFallbackEl = document.getElementById("imageFallback");
 const chordCaptionEl = document.getElementById("chordCaption");
@@ -118,6 +122,48 @@ function getFilteredChords() {
   if (state.familyFilter === "ALL") return all;
   if (state.familyFilter === "CUSTOM") return all.filter((c) => c.isCustom);
   return all.filter((c) => c.family === state.familyFilter);
+}
+
+const CATEGORY_LABELS = {
+  C: "C Major",
+  G: "G Major",
+  F: "F Major",
+  D: "D Major",
+  A: "A Major",
+  E: "E Major",
+  Am: "A Minor",
+  Em: "E Minor",
+  Dm: "D Minor",
+  CUSTOM: "Custom Chords",
+};
+
+function getCategoryKey(chord) {
+  return chord?.family || "CUSTOM";
+}
+
+function getCategoryLabel(familyKey) {
+  return CATEGORY_LABELS[familyKey] || familyKey;
+}
+
+function getChordsInCategory(familyKey) {
+  return getAllChords().filter((c) => getCategoryKey(c) === familyKey);
+}
+
+function getFilteredCategories() {
+  const filtered = getFilteredChords();
+  const map = new Map();
+  filtered.forEach((chord) => {
+    const key = getCategoryKey(chord);
+    if (!map.has(key)) {
+      map.set(key, []);
+    }
+    map.get(key).push(chord);
+  });
+  return Array.from(map.entries()).map(([key, chords]) => ({
+    key,
+    label: getCategoryLabel(key),
+    chords,
+  }));
 }
 
 function getSelectedChord() {
@@ -215,65 +261,57 @@ function closePracticeSubpage() {
   renderAll();
 }
 
+function deleteCustomChordById(chordId) {
+  customChords = customChords.filter((c) => c.id !== chordId);
+  saveCustomChords(customChords);
+
+  if (state.selectedChordId === chordId) {
+    state.selectedChordId = CHORDS[0].id;
+  }
+  state.trainerChordIds = state.trainerChordIds.map((id) =>
+    id === chordId ? CHORDS[0].id : id
+  );
+
+  renderTrainerSlots();
+  syncTrainerProgression();
+  renderAll();
+}
+
 function renderChordSidebar() {
-  const list = getFilteredChords();
-  chordCountEl.textContent = String(list.length);
+  const categories = getFilteredCategories();
+  const selectedChord = getSelectedChord();
+  const activeCategoryKey = getCategoryKey(selectedChord);
+
+  chordCountEl.textContent = String(categories.length);
   chordListEl.innerHTML = "";
 
-  list.forEach((chord) => {
+  categories.forEach((cat) => {
+    const isActive = cat.key === activeCategoryKey;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `chord-item ${chord.id === state.selectedChordId ? "active" : ""}`;
+    btn.className = `chord-item ${isActive ? "active" : ""}`;
 
-    const isConfirming = chord.isCustom && pendingDeleteChordId === chord.id;
-    const deleteBtnHtml = chord.isCustom
-      ? `<button type="button" class="delete-custom-btn ${isConfirming ? "confirming" : ""}" title="${isConfirming ? "Click again to confirm delete" : "Delete custom chord"}" aria-label="${isConfirming ? `Confirm delete ${chord.symbol}` : `Delete ${chord.symbol}`}">${isConfirming ? "Confirm?" : "×"}</button>`
-      : "";
-
+    const countLabel = cat.chords.length === 1 ? "1 way" : `${cat.chords.length} ways`;
     btn.innerHTML = `
-      <span class="chord-item-symbol">${chord.symbol}</span>
+      <span class="chord-item-symbol">${cat.key === "CUSTOM" ? "★" : cat.key}</span>
       <span class="chord-item-actions">
-        <span class="chord-item-name">${chord.name}</span>
-        ${deleteBtnHtml}
+        <span class="chord-item-name">${cat.label}</span>
+        <span class="chord-way-count">${countLabel}</span>
       </span>
     `;
 
     btn.addEventListener("click", () => {
-      if (pendingDeleteChordId !== null) {
-        pendingDeleteChordId = null;
+      pendingDeleteChordId = null;
+      const firstChord = cat.chords[0];
+      if (!firstChord) return;
+      state.selectedChordId = firstChord.id;
+      const hasAnyExpanded = cat.chords.some((c) => state.expandedVoicingIds.has(c.id));
+      if (!hasAnyExpanded) {
+        state.expandedVoicingIds.add(firstChord.id);
       }
-      state.selectedChordId = chord.id;
       renderAll();
-      guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { stringNotes: chord.stringNotes });
+      guitarAudio.strumChord(OPEN_STRINGS, firstChord.frets, { stringNotes: firstChord.stringNotes });
     });
-
-    const deleteBtn = btn.querySelector(".delete-custom-btn");
-    if (deleteBtn) {
-      deleteBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-
-        if (pendingDeleteChordId !== chord.id) {
-          pendingDeleteChordId = chord.id;
-          renderChordSidebar();
-          return;
-        }
-
-        pendingDeleteChordId = null;
-        customChords = customChords.filter((c) => c.id !== chord.id);
-        saveCustomChords(customChords);
-
-        if (state.selectedChordId === chord.id) {
-          state.selectedChordId = CHORDS[0].id;
-        }
-        state.trainerChordIds = state.trainerChordIds.map((id) =>
-          id === chord.id ? CHORDS[0].id : id
-        );
-
-        renderTrainerSlots();
-        syncTrainerProgression();
-        renderAll();
-      });
-    }
 
     chordListEl.appendChild(btn);
   });
@@ -281,18 +319,177 @@ function renderChordSidebar() {
 
 function renderChordDetails() {
   const chord = getSelectedChord();
+  const categoryKey = getCategoryKey(chord);
+  const categoryLabel = getCategoryLabel(categoryKey);
+  const categoryChords = getChordsInCategory(categoryKey);
 
-  chordNameEl.textContent = chord.name;
-  chordSymbolEl.textContent = chord.symbol;
-  chordDifficultyEl.textContent = chord.difficulty;
-  chordNotesEl.textContent = `Notes: ${chord.notes}`;
+  chordNameEl.textContent = categoryLabel;
+  chordSymbolEl.textContent = categoryKey === "CUSTOM" ? chord.symbol : categoryKey;
+  chordDifficultyEl.textContent =
+    categoryChords.length === 1 ? "1 way to play" : `${categoryChords.length} ways to play`;
+  chordNotesEl.textContent = `Active: ${chord.name} · Notes: ${chord.notes}`;
 
-  renderFretboard(fretboardContainerEl, chord, OPEN_STRINGS, {
-    showNotes: state.showNotes,
-    onStringClick(stringIdx, fretVal) {
-      pluckChordString(chord, stringIdx, fretVal);
-    },
-  });
+  if (categoryVoicingsHeadingEl) {
+    categoryVoicingsHeadingEl.textContent =
+      categoryChords.length > 1
+        ? `Ways to Play ${categoryLabel} (${categoryChords.length})`
+        : `How to Play ${categoryLabel}`;
+  }
+
+  if (stepsCardHeadingEl) {
+    stepsCardHeadingEl.textContent = `Step-by-Step: ${chord.name}`;
+  }
+
+  if (toggleAllVoicingsBtn) {
+    const showBulkBtn = categoryChords.length > 1;
+    toggleAllVoicingsBtn.classList.toggle("hidden", !showBulkBtn);
+    if (showBulkBtn) {
+      const allExpanded = categoryChords.every((c) => state.expandedVoicingIds.has(c.id));
+      toggleAllVoicingsBtn.textContent = allExpanded ? "Collapse All" : "Expand All";
+    }
+  }
+
+  if (categoryVoicingsGridEl) {
+    categoryVoicingsGridEl.innerHTML = "";
+
+    categoryChords.forEach((voicing) => {
+      const isActive = voicing.id === chord.id;
+      const isExpanded = categoryChords.length === 1 || state.expandedVoicingIds.has(voicing.id);
+      const card = document.createElement("article");
+      card.className = `voicing-card ${isActive ? "active" : ""} ${isExpanded ? "expanded" : "collapsed"}`;
+      card.tabIndex = 0;
+
+      const isConfirming = voicing.isCustom && pendingDeleteChordId === voicing.id;
+      const deleteBtnHtml = voicing.isCustom
+        ? `<button type="button" class="delete-custom-btn ${isConfirming ? "confirming" : ""}" title="${isConfirming ? "Click again to confirm delete" : "Delete custom chord"}" aria-label="${isConfirming ? `Confirm delete ${voicing.symbol}` : `Delete ${voicing.symbol}`}">${isConfirming ? "Confirm?" : "×"}</button>`
+        : "";
+
+      const expandBtnHtml =
+        categoryChords.length > 1
+          ? `<button type="button" class="btn btn-ghost btn-xs voicing-toggle-btn" aria-expanded="${isExpanded}" title="${isExpanded ? "Collapse fretboard" : "Expand fretboard"}">${isExpanded ? "▾ Hide" : "▸ Show"}</button>`
+          : "";
+
+      card.innerHTML = `
+        <div class="voicing-card-header">
+          <div class="voicing-title-wrap">
+            <h4 class="voicing-title">${voicing.name}</h4>
+            <span class="voicing-notes">Notes: ${voicing.notes}</span>
+          </div>
+          <div class="voicing-badges">
+            <span class="difficulty-pill">${voicing.difficulty}</span>
+            <button type="button" class="btn btn-primary btn-xs voicing-strum-btn" title="Strum this voicing">▶</button>
+            ${deleteBtnHtml}
+            ${expandBtnHtml}
+          </div>
+        </div>
+        <div class="voicing-card-body ${isExpanded ? "" : "hidden"}">
+          <div class="fretboard-container voicing-fretboard"></div>
+          <div class="finger-legend">
+            <span><i class="dot f1"></i> 1 Index</span>
+            <span><i class="dot f2"></i> 2 Middle</span>
+            <span><i class="dot f3"></i> 3 Ring</span>
+            <span><i class="dot f4"></i> 4 Pinky</span>
+          </div>
+          <p class="voicing-caption">${voicing.caption || ""}</p>
+          <div class="voicing-actions">
+            <button type="button" class="btn btn-primary btn-xs voicing-strum-full-btn">▶ Strum</button>
+            <button type="button" class="btn btn-secondary btn-xs voicing-arp-btn">Arpeggiate</button>
+          </div>
+        </div>
+      `;
+
+      if (isExpanded) {
+        const boardEl = card.querySelector(".voicing-fretboard");
+        renderFretboard(boardEl, voicing, OPEN_STRINGS, {
+          showNotes: state.showNotes,
+          onStringClick(stringIdx, fretVal) {
+            pluckChordString(voicing, stringIdx, fretVal);
+          },
+        });
+      }
+
+      const toggleVoicing = () => {
+        pendingDeleteChordId = null;
+        if (categoryChords.length > 1) {
+          if (state.expandedVoicingIds.has(voicing.id)) {
+            state.expandedVoicingIds.delete(voicing.id);
+          } else {
+            state.expandedVoicingIds.add(voicing.id);
+            state.selectedChordId = voicing.id;
+          }
+        } else {
+          state.selectedChordId = voicing.id;
+        }
+        renderAll();
+      };
+
+      card.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        pendingDeleteChordId = null;
+        if (!isExpanded) {
+          state.expandedVoicingIds.add(voicing.id);
+        }
+        state.selectedChordId = voicing.id;
+        renderAll();
+      });
+
+      card.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          if (ev.target.closest("button")) return;
+          ev.preventDefault();
+          toggleVoicing();
+        }
+      });
+
+      const toggleBtn = card.querySelector(".voicing-toggle-btn");
+      toggleBtn?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleVoicing();
+      });
+
+      const handleStrum = (ev) => {
+        ev.stopPropagation();
+        pendingDeleteChordId = null;
+        state.selectedChordId = voicing.id;
+        renderAll();
+        guitarAudio.strumChord(OPEN_STRINGS, voicing.frets, {
+          arpeggio: false,
+          stringNotes: voicing.stringNotes,
+        });
+      };
+
+      card.querySelector(".voicing-strum-btn")?.addEventListener("click", handleStrum);
+      card.querySelector(".voicing-strum-full-btn")?.addEventListener("click", handleStrum);
+
+      const arpVoicingBtn = card.querySelector(".voicing-arp-btn");
+      arpVoicingBtn?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        pendingDeleteChordId = null;
+        state.selectedChordId = voicing.id;
+        renderAll();
+        guitarAudio.strumChord(OPEN_STRINGS, voicing.frets, {
+          arpeggio: true,
+          stringNotes: voicing.stringNotes,
+        });
+      });
+
+      const deleteBtn = card.querySelector(".delete-custom-btn");
+      if (deleteBtn) {
+        deleteBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (pendingDeleteChordId !== voicing.id) {
+            pendingDeleteChordId = voicing.id;
+            renderChordDetails();
+            return;
+          }
+          pendingDeleteChordId = null;
+          deleteCustomChordById(voicing.id);
+        });
+      }
+
+      categoryVoicingsGridEl.appendChild(card);
+    });
+  }
 
   if (chord.imageUrl) {
     imageFallbackEl.classList.add("hidden");
@@ -326,7 +523,7 @@ function renderTrainerSlots() {
     select.setAttribute("aria-label", `Chord slot ${idx + 1}`);
 
     allChords.forEach((chord) => {
-      const opt = new Option(chord.symbol, chord.id, chord.id === chordId, chord.id === chordId);
+      const opt = new Option(chord.name || chord.symbol, chord.id, chord.id === chordId, chord.id === chordId);
       select.add(opt);
     });
 
@@ -840,6 +1037,7 @@ customChordFormEl.addEventListener("submit", (e) => {
   }
 
   state.selectedChordId = newChord.id;
+  state.expandedVoicingIds.add(newChord.id);
   resetCustomPhotoDraft();
   resetCustomEditorDraft();
   customChordFormEl.reset();
@@ -852,6 +1050,19 @@ customChordFormEl.addEventListener("submit", (e) => {
 });
 
 // Event listeners
+toggleAllVoicingsBtn?.addEventListener("click", () => {
+  const chord = getSelectedChord();
+  const categoryChords = getChordsInCategory(getCategoryKey(chord));
+  const allExpanded = categoryChords.every((c) => state.expandedVoicingIds.has(c.id));
+
+  if (allExpanded) {
+    categoryChords.forEach((c) => state.expandedVoicingIds.delete(c.id));
+  } else {
+    categoryChords.forEach((c) => state.expandedVoicingIds.add(c.id));
+  }
+  renderChordDetails();
+});
+
 openPracticeBtn.addEventListener("click", openPracticeSubpage);
 backToHomeBtn.addEventListener("click", closePracticeSubpage);
 
