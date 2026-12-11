@@ -6,7 +6,8 @@ import {
   loadCustomChords,
   saveCustomChords,
   createCustomChord,
-  deriveNotesFromFrets,
+  normalizeStringNotes,
+  deriveNotesFromStringNotes,
 } from "./customChords.js";
 
 const MIN_TRAINER_CHORDS = 2;
@@ -97,8 +98,9 @@ let pendingDeleteChordId = null;
 let draftImageDataUrl = "";
 let draftFrets = [...DEFAULT_FRETS];
 let draftFingers = [...DEFAULT_FINGERS];
+let draftStringNotes = normalizeStringNotes(DEFAULT_FRETS, DEFAULT_FINGERS);
 let selectedEditorFinger = 1;
-let draggedStringIdx = null;
+let draggedNote = null;
 let pointerDownPos = null;
 let didDragNote = false;
 
@@ -138,6 +140,24 @@ function highlightActiveSlot(activeIdx) {
   });
 }
 
+function pluckChordString(chord, stringIdx, fretVal) {
+  const notesOnString = Array.isArray(chord.stringNotes?.[stringIdx]) && chord.stringNotes[stringIdx].length > 0
+    ? [...chord.stringNotes[stringIdx]].sort((a, b) => a.fret - b.fret)
+    : null;
+
+  if (notesOnString) {
+    notesOnString.forEach((n, idx) => {
+      const midi = OPEN_STRINGS[stringIdx].midi + n.fret;
+      guitarAudio.pluckMidi(midi, idx * 0.08, 1.3, 0.25);
+    });
+    return;
+  }
+
+  if (fretVal < 0) return;
+  const midi = OPEN_STRINGS[stringIdx].midi + fretVal;
+  guitarAudio.pluckMidi(midi, 0, 1.3, 0.25);
+}
+
 function renderPracticeFretboard() {
   const chord = getChordById(state.practiceChordId);
   practiceChordTitleEl.textContent = chord.symbol;
@@ -146,9 +166,7 @@ function renderPracticeFretboard() {
   renderFretboard(practiceFretboardContainerEl, chord, OPEN_STRINGS, {
     showNotes: state.showNotes,
     onStringClick(stringIdx, fretVal) {
-      if (fretVal < 0) return;
-      const midi = OPEN_STRINGS[stringIdx].midi + fretVal;
-      guitarAudio.pluckMidi(midi, 0, 1.3, 0.25);
+      pluckChordString(chord, stringIdx, fretVal);
     },
   });
 }
@@ -165,7 +183,7 @@ const trainer = new TransitionTrainer({
     state.practiceChordId = chord.id;
     renderPracticeFretboard();
     highlightActiveSlot(chordIdx);
-    guitarAudio.strumChord(OPEN_STRINGS, chord.frets);
+    guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { stringNotes: chord.stringNotes });
     activeSwitchPromptEl.innerHTML = `Playing <strong>${chord.symbol}</strong> → Next: <strong>${nextChord.symbol}</strong>`;
   },
   onStateChange(running) {
@@ -226,7 +244,7 @@ function renderChordSidebar() {
       }
       state.selectedChordId = chord.id;
       renderAll();
-      guitarAudio.strumChord(OPEN_STRINGS, chord.frets);
+      guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { stringNotes: chord.stringNotes });
     });
 
     const deleteBtn = btn.querySelector(".delete-custom-btn");
@@ -272,9 +290,7 @@ function renderChordDetails() {
   renderFretboard(fretboardContainerEl, chord, OPEN_STRINGS, {
     showNotes: state.showNotes,
     onStringClick(stringIdx, fretVal) {
-      if (fretVal < 0) return;
-      const midi = OPEN_STRINGS[stringIdx].midi + fretVal;
-      guitarAudio.pluckMidi(midi, 0, 1.3, 0.25);
+      pluckChordString(chord, stringIdx, fretVal);
     },
   });
 
@@ -367,6 +383,43 @@ customPreviewFingerLegendEl?.addEventListener("click", (e) => {
   syncEditorFingerButtons();
 });
 
+function syncDraftArraysFromStringNotes() {
+  for (let s = 0; s < 6; s++) {
+    const notes = draftStringNotes[s];
+    if (notes.length > 0) {
+      notes.sort((a, b) => a.fret - b.fret);
+      const top = notes[notes.length - 1];
+      draftFrets[s] = top.fret;
+      draftFingers[s] = top.finger;
+    } else if (draftFrets[s] > 0) {
+      draftFrets[s] = 0;
+      draftFingers[s] = 0;
+    }
+  }
+}
+
+function addOrUpdateDraftNote(stringIdx, fret, finger) {
+  const existingIdx = draftStringNotes[stringIdx].findIndex((n) => n.fret === fret);
+  if (existingIdx >= 0) {
+    draftStringNotes[stringIdx][existingIdx].finger = finger;
+  } else {
+    draftStringNotes[stringIdx].push({ fret, finger });
+  }
+  syncDraftArraysFromStringNotes();
+}
+
+function removeDraftNote(stringIdx, fret) {
+  if (stringIdx === null || stringIdx === undefined) return;
+  draftStringNotes[stringIdx] = draftStringNotes[stringIdx].filter((n) => n.fret !== fret);
+  if (draftStringNotes[stringIdx].length === 0) {
+    draftFrets[stringIdx] = 0;
+    draftFingers[stringIdx] = 0;
+  } else {
+    syncDraftArraysFromStringNotes();
+  }
+  renderCustomChordPreview();
+}
+
 function renderNutToggleStrip() {
   if (!customChordPreviewFretboardEl) return;
   const existing = customChordPreviewFretboardEl.querySelector(".nut-toggle-strip");
@@ -379,19 +432,21 @@ function renderNutToggleStrip() {
   for (let s = 0; s < 6; s++) {
     const btn = document.createElement("button");
     btn.type = "button";
-    const isMuted = draftFrets[s] < 0;
-    const isOpen = draftFrets[s] === 0;
+    const hasNotes = draftStringNotes[s].length > 0;
+    const isMuted = !hasNotes && draftFrets[s] < 0;
+    const isOpen = !hasNotes && draftFrets[s] === 0;
     btn.className = `nut-toggle-btn ${isMuted ? "is-muted" : isOpen ? "is-open" : ""}`;
     btn.textContent = isMuted ? "X" : isOpen ? "O" : "●";
     btn.title = isMuted
       ? "Muted (X) — click for Open (O)"
       : isOpen
       ? "Open (O) — click for Muted (X)"
-      : "Fretted — click to set Open (O)";
+      : "Fretted — click to clear notes and set Open (O)";
 
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      if (draftFrets[s] > 0) {
+      if (draftStringNotes[s].length > 0) {
+        draftStringNotes[s] = [];
         draftFrets[s] = 0;
         draftFingers[s] = 0;
       } else if (draftFrets[s] === 0) {
@@ -418,10 +473,12 @@ function renderStringSummary() {
   customStringSummaryEl.innerHTML = "";
 
   for (let s = 0; s < 6; s++) {
+    const notesOnString = draftStringNotes[s];
     const fret = draftFrets[s];
     const stringLabel = (OPEN_STRINGS[s]?.label || "").replace(/[0-9]/g, "") || `S${6 - s}`;
-    const isMuted = fret < 0;
-    const isOpen = fret === 0;
+    const hasNotes = notesOnString.length > 0;
+    const isMuted = !hasNotes && fret < 0;
+    const isOpen = !hasNotes && fret === 0;
 
     const cell = document.createElement("div");
     cell.className = "string-summary-cell";
@@ -434,7 +491,11 @@ function renderStringSummary() {
     valEl.className = `string-summary-val ${
       isMuted ? "is-muted" : isOpen ? "is-open" : "is-fretted"
     }`;
-    valEl.textContent = isMuted ? "X" : isOpen ? "O" : String(fret);
+    valEl.textContent = hasNotes
+      ? notesOnString.map((n) => n.fret).join(",")
+      : isMuted
+      ? "X"
+      : "O";
 
     cell.append(nameEl, valEl);
     customStringSummaryEl.appendChild(cell);
@@ -447,7 +508,7 @@ function readCustomFormDraft() {
   const notes =
     customNotesInput.value && customNotesInput.value.trim()
       ? customNotesInput.value.trim()
-      : deriveNotesFromFrets(draftFrets, OPEN_STRINGS);
+      : deriveNotesFromStringNotes(draftFrets, draftStringNotes, OPEN_STRINGS);
 
   return {
     id: "preview_custom_chord",
@@ -456,6 +517,7 @@ function readCustomFormDraft() {
     notes,
     frets: [...draftFrets],
     fingers: [...draftFingers],
+    stringNotes: draftStringNotes.map((arr) => arr.map((n) => ({ ...n }))),
   };
 }
 
@@ -472,6 +534,7 @@ function renderCustomChordPreview() {
   renderStringSummary();
 }
 
+
 function pointToStringAndFret(clientX, clientY) {
   const svg = customChordPreviewFretboardEl?.querySelector("svg");
   if (!svg) return null;
@@ -479,28 +542,29 @@ function pointToStringAndFret(clientX, clientY) {
   const rect = svg.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
 
-  const viewBox = svg.viewBox?.baseVal;
-  const vbWidth = viewBox && viewBox.width ? viewBox.width : rect.width;
-  const vbHeight = viewBox && viewBox.height ? viewBox.height : rect.height;
+  const width = 270;
+  const height = 290;
+  const padLeft = 36;
+  const padTop = 44;
+  const boardWidth = 190;
+  const boardHeight = 215;
+  const numStrings = 6;
+  const numFrets = 5;
 
-  const vx = ((clientX - rect.left) / rect.width) * vbWidth;
-  const vy = ((clientY - rect.top) / rect.height) * vbHeight;
+  const vx = ((clientX - rect.left) / rect.width) * width;
+  const vy = ((clientY - rect.top) / rect.height) * height;
 
-  const leftMargin = vbWidth * 0.16;
-  const rightMargin = vbWidth * 0.9;
-  const topNutY = vbHeight * 0.22;
-  const bottomFretY = vbHeight * 0.88;
+  const stringGap = boardWidth / (numStrings - 1);
+  const fretGap = boardHeight / numFrets;
 
-  if (vx < leftMargin - 14 || vx > rightMargin + 14) return null;
-  if (vy < topNutY - 12 || vy > bottomFretY + 12) return null;
+  if (vx < padLeft - stringGap / 2 || vx > padLeft + boardWidth + stringGap / 2) return null;
+  if (vy < padTop || vy > padTop + boardHeight) return null;
 
-  const stringSpacing = (rightMargin - leftMargin) / 5;
-  const rawString = Math.round((vx - leftMargin) / stringSpacing);
-  const stringIdx = Math.max(0, Math.min(5, rawString));
+  const rawString = Math.round((vx - padLeft) / stringGap);
+  const stringIdx = Math.max(0, Math.min(numStrings - 1, rawString));
 
-  const fretHeight = (bottomFretY - topNutY) / 5;
-  const rawFret = Math.floor((vy - topNutY) / fretHeight) + 1;
-  const fret = Math.max(1, Math.min(5, rawFret));
+  const rawFret = Math.floor((vy - padTop) / fretGap) + 1;
+  const fret = Math.max(1, Math.min(numFrets, rawFret));
 
   return { stringIdx, fret };
 }
@@ -514,13 +578,6 @@ function isPointOverTrashBin(clientX, clientY) {
     clientY >= rect.top &&
     clientY <= rect.bottom
   );
-}
-
-function removeNoteFromString(stringIdx) {
-  if (stringIdx === null || stringIdx === undefined) return;
-  draftFrets[stringIdx] = 0;
-  draftFingers[stringIdx] = 0;
-  renderCustomChordPreview();
 }
 
 function updateHoverHighlight(targetCell) {
@@ -555,7 +612,7 @@ function updateHoverHighlight(targetCell) {
 }
 
 function clearEditorDragState() {
-  draggedStringIdx = null;
+  draggedNote = null;
   pointerDownPos = null;
   didDragNote = false;
   customChordPreviewFretboardEl?.classList.remove("is-dragging-note");
@@ -572,28 +629,32 @@ customChordPreviewFretboardEl?.addEventListener("pointerdown", (e) => {
   const hit = pointToStringAndFret(e.clientX, e.clientY);
   if (!hit) return;
 
-  draggedStringIdx = hit.stringIdx;
-  customPreviewTrashBinEl?.classList.add("drag-active");
+  const existing = draftStringNotes[hit.stringIdx].find((n) => n.fret === hit.fret);
 
-  if (draftFrets[hit.stringIdx] <= 0) {
-    draftFrets[hit.stringIdx] = hit.fret;
-    draftFingers[hit.stringIdx] = selectedEditorFinger;
+  if (!existing) {
+    addOrUpdateDraftNote(hit.stringIdx, hit.fret, selectedEditorFinger);
     renderCustomChordPreview();
     const midi = OPEN_STRINGS[hit.stringIdx].midi + hit.fret;
     guitarAudio.pluckMidi(midi, 0, 1.2, 0.22);
   } else {
+    draggedNote = {
+      stringIdx: hit.stringIdx,
+      fret: hit.fret,
+      finger: existing.finger,
+    };
+    customPreviewTrashBinEl?.classList.add("drag-active");
     customChordPreviewFretboardEl?.classList.add("is-dragging-note");
   }
 });
 
 document.addEventListener("pointermove", (e) => {
-  if (draggedStringIdx === null || !pointerDownPos) return;
-
-  const movedDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  if (movedDist > 6) {
+  if (!draggedNote || !pointerDownPos) return;
+  const dx = e.clientX - pointerDownPos.x;
+  const dy = e.clientY - pointerDownPos.y;
+  if (!didDragNote && Math.hypot(dx, dy) > 5) {
     didDragNote = true;
-    customChordPreviewFretboardEl?.classList.add("is-dragging-note");
   }
+  if (!didDragNote) return;
 
   const overTrash = isPointOverTrashBin(e.clientX, e.clientY);
   customPreviewTrashBinEl?.classList.toggle("drag-over", overTrash);
@@ -601,9 +662,9 @@ document.addEventListener("pointermove", (e) => {
 });
 
 document.addEventListener("pointerup", (e) => {
-  if (draggedStringIdx === null) return;
+  if (!draggedNote) return;
 
-  const sourceString = draggedStringIdx;
+  const source = draggedNote;
   const wasDragging = didDragNote;
   const overTrash = isPointOverTrashBin(e.clientX, e.clientY);
 
@@ -611,14 +672,13 @@ document.addEventListener("pointerup", (e) => {
 
   if (!wasDragging) {
     const hit = pointToStringAndFret(e.clientX, e.clientY);
-    if (hit && hit.stringIdx === sourceString && draftFrets[sourceString] > 0) {
-      if (draftFingers[sourceString] === selectedEditorFinger && draftFrets[sourceString] === hit.fret) {
-        removeNoteFromString(sourceString);
+    if (hit && hit.stringIdx === source.stringIdx && hit.fret === source.fret) {
+      if (source.finger === selectedEditorFinger) {
+        removeDraftNote(source.stringIdx, source.fret);
       } else {
-        draftFrets[sourceString] = hit.fret;
-        draftFingers[sourceString] = selectedEditorFinger;
+        addOrUpdateDraftNote(source.stringIdx, source.fret, selectedEditorFinger);
         renderCustomChordPreview();
-        const midi = OPEN_STRINGS[sourceString].midi + hit.fret;
+        const midi = OPEN_STRINGS[source.stringIdx].midi + source.fret;
         guitarAudio.pluckMidi(midi, 0, 1.2, 0.22);
       }
     }
@@ -626,18 +686,15 @@ document.addEventListener("pointerup", (e) => {
   }
 
   if (overTrash) {
-    removeNoteFromString(sourceString);
+    removeDraftNote(source.stringIdx, source.fret);
     return;
   }
 
   const target = pointToStringAndFret(e.clientX, e.clientY);
   if (target) {
-    const movingFinger = draftFingers[sourceString] || selectedEditorFinger;
-    draftFrets[sourceString] = 0;
-    draftFingers[sourceString] = 0;
-
-    draftFrets[target.stringIdx] = target.fret;
-    draftFingers[target.stringIdx] = movingFinger;
+    const movingFinger = source.finger || selectedEditorFinger;
+    removeDraftNote(source.stringIdx, source.fret);
+    addOrUpdateDraftNote(target.stringIdx, target.fret, movingFinger);
     renderCustomChordPreview();
 
     const midi = OPEN_STRINGS[target.stringIdx].midi + target.fret;
@@ -648,12 +705,14 @@ document.addEventListener("pointerup", (e) => {
 clearAllFretsBtn?.addEventListener("click", () => {
   draftFrets = [0, 0, 0, 0, 0, 0];
   draftFingers = [0, 0, 0, 0, 0, 0];
+  draftStringNotes = Array.from({ length: 6 }, () => []);
   renderCustomChordPreview();
 });
 
 resetStarterFretsBtn?.addEventListener("click", () => {
   draftFrets = [...DEFAULT_FRETS];
   draftFingers = [...DEFAULT_FINGERS];
+  draftStringNotes = normalizeStringNotes(DEFAULT_FRETS, DEFAULT_FINGERS);
   renderCustomChordPreview();
 });
 
@@ -704,6 +763,7 @@ function resetCustomPhotoDraft() {
 function resetCustomEditorDraft() {
   draftFrets = [...DEFAULT_FRETS];
   draftFingers = [...DEFAULT_FINGERS];
+  draftStringNotes = normalizeStringNotes(DEFAULT_FRETS, DEFAULT_FINGERS);
   selectedEditorFinger = 1;
   clearEditorDragState();
   syncEditorFingerButtons();
@@ -766,6 +826,7 @@ customChordFormEl.addEventListener("submit", (e) => {
     mistake: customMistakeInput.value,
     frets: draftFrets,
     fingers: draftFingers,
+    stringNotes: draftStringNotes,
     openStrings: OPEN_STRINGS,
     imageDataUrl: draftImageDataUrl,
   });
@@ -787,7 +848,7 @@ customChordFormEl.addEventListener("submit", (e) => {
   renderTrainerSlots();
   syncTrainerProgression();
   renderAll();
-  guitarAudio.strumChord(OPEN_STRINGS, newChord.frets);
+  guitarAudio.strumChord(OPEN_STRINGS, newChord.frets, { stringNotes: newChord.stringNotes });
 });
 
 // Event listeners
@@ -806,12 +867,12 @@ keyFilterEl.addEventListener("change", (e) => {
 
 strumBtn.addEventListener("click", () => {
   const chord = getSelectedChord();
-  guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { arpeggio: false });
+  guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { arpeggio: false, stringNotes: chord.stringNotes });
 });
 
 arpeggioBtn.addEventListener("click", () => {
   const chord = getSelectedChord();
-  guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { arpeggio: true });
+  guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { arpeggio: true, stringNotes: chord.stringNotes });
 });
 
 function handleToggleLabels() {

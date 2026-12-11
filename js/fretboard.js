@@ -85,9 +85,11 @@ export function renderFretboard(container, chord, openStrings, { showNotes = fal
       "stroke-width": strokeWidth,
     }, svg);
 
-    // Top marker: X (muted) or O (open)
+    // Top marker: X (muted) or O (open) when string has no fretted notes
+    const stringNotes = Array.isArray(chord.stringNotes?.[s]) ? chord.stringNotes[s] : null;
+    const hasFrettedNotes = stringNotes ? stringNotes.length > 0 : chord.frets[s] > 0;
     const fretVal = chord.frets[s];
-    if (fretVal === -1) {
+    if (!hasFrettedNotes && fretVal === -1) {
       const xMarker = el("text", {
         x,
         y: padTop - 15,
@@ -97,7 +99,7 @@ export function renderFretboard(container, chord, openStrings, { showNotes = fal
         "text-anchor": "middle",
       }, svg);
       xMarker.textContent = "✕";
-    } else if (fretVal === 0) {
+    } else if (!hasFrettedNotes && fretVal === 0) {
       el("circle", {
         cx: x,
         cy: padTop - 19,
@@ -135,40 +137,48 @@ export function renderFretboard(container, chord, openStrings, { showNotes = fal
     });
   }
 
-  // Finger dots on fretted positions
+  // Finger dots on fretted positions (supports multiple notes per string)
+  const noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
   for (let s = 0; s < numStrings; s++) {
-    const fretVal = chord.frets[s];
-    const fingerNum = chord.fingers[s];
-    if (fretVal > 0 && fretVal <= numFrets) {
-      const cx = padLeft + s * stringGap;
-      const cy = padTop + (fretVal - 0.5) * fretGap;
-      const color = FINGER_COLORS[fingerNum] || "#f59e0b";
+    const notesOnString =
+      Array.isArray(chord.stringNotes?.[s]) && chord.stringNotes[s].length > 0
+        ? chord.stringNotes[s]
+        : chord.frets[s] > 0
+        ? [{ fret: chord.frets[s], finger: chord.fingers[s] }]
+        : [];
 
-      el("circle", {
-        cx,
-        cy,
-        r: 12,
-        fill: color,
-        stroke: "#0f1115",
-        "stroke-width": 2,
-      }, svg);
+    for (const { fret: fretVal, finger: fingerNum } of notesOnString) {
+      if (fretVal > 0 && fretVal <= numFrets) {
+        const cx = padLeft + s * stringGap;
+        const cy = padTop + (fretVal - 0.5) * fretGap;
+        const color = FINGER_COLORS[fingerNum] || "#f59e0b";
 
-      const txt = el("text", {
-        x: cx,
-        y: cy + 4,
-        fill: "#0f1115",
-        "font-size": 11.5,
-        "font-weight": 800,
-        "text-anchor": "middle",
-      }, svg);
+        el("circle", {
+          cx,
+          cy,
+          r: 12,
+          fill: color,
+          stroke: "#0f1115",
+          "stroke-width": 2,
+        }, svg);
 
-      if (showNotes) {
-        const noteNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-        const midi = openStrings[s].midi + fretVal;
-        txt.textContent = noteNames[midi % 12];
-      } else {
-        txt.textContent = fingerNum > 0 ? String(fingerNum) : "";
+        const txt = el("text", {
+          x: cx,
+          y: cy + 4,
+          fill: "#0f1115",
+          "font-size": 11.5,
+          "font-weight": 800,
+          "text-anchor": "middle",
+        }, svg);
+
+        if (showNotes) {
+          const midi = openStrings[s].midi + fretVal;
+          txt.textContent = noteNames[midi % 12];
+        } else {
+          txt.textContent = fingerNum > 0 ? String(fingerNum) : "";
+        }
       }
     }
   }
 }
+

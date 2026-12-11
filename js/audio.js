@@ -60,11 +60,24 @@ class GuitarAudioEngine {
     osc2.stop(now + duration + 0.05);
   }
 
-  strumChord(openStrings, frets, { arpeggio = false, stepDelay = 0.055 } = {}) {
+  strumChord(openStrings, frets, { arpeggio = false, stepDelay = 0.055, stringNotes = null } = {}) {
     this.ensureContext();
     let activeIdx = 0;
 
     openStrings.forEach((s, i) => {
+      const notesOnString = Array.isArray(stringNotes?.[i]) && stringNotes[i].length > 0
+        ? [...stringNotes[i]].sort((a, b) => a.fret - b.fret)
+        : null;
+
+      if (notesOnString) {
+        notesOnString.forEach((n) => {
+          const delay = arpeggio ? activeIdx * 0.16 : activeIdx * stepDelay;
+          this.pluckMidi(s.midi + n.fret, delay, arpeggio ? 1.5 : 1.7, 0.18);
+          activeIdx += 1;
+        });
+        return;
+      }
+
       const fret = frets[i];
       if (fret < 0) return; // muted string
       const delay = arpeggio ? activeIdx * 0.16 : activeIdx * stepDelay;
