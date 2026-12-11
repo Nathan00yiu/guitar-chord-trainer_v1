@@ -31,3 +31,21 @@ Then open `http://localhost:8080` in your browser.
 
 ## Deploy
 https://nathan00yiu.github.io/guitar-chord-trainer_v1/
+
+## Using on iOS
+
+### Option 1: Install as an Offline iOS Home Screen App (PWA)
+1. Open the deployed HTTPS site (or local network server) in **Safari** on your iPhone/iPad.
+2. Tap the **Share** button, then tap **Add to Home Screen**.
+3. Launch **Fretboard Studio** from your Home Screen — it opens full-screen without Safari's address bar and works offline via `sw.js`.
+
+### Option 2: Build a Native iOS App (Capacitor + Xcode)
+Building a native `.ipa` requires **macOS + Xcode** (or the included `.github/workflows/ios-build.yml` macOS GitHub Actions workflow):
+
+```bash
+npm install
+npm run ios:init   # prepares www/ and generates the ios/ Xcode project
+npm run ios:open   # opens ios/App/App.xcworkspace in Xcode
+```
+
+Whenever you update the web app files, run `npm run ios:sync` to refresh the iOS project.

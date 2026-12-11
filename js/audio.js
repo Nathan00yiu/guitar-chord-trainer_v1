@@ -3,6 +3,7 @@
 class GuitarAudioEngine {
   constructor() {
     this.ctx = null;
+    this.unlocked = false;
   }
 
   ensureContext() {
@@ -14,6 +15,21 @@ class GuitarAudioEngine {
       this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  unlock() {
+    if (this.unlocked) return;
+    try {
+      const ctx = this.ensureContext();
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+      this.unlocked = true;
+    } catch {
+      // Ignore unlock errors before user gesture
+    }
   }
 
   midiToFreq(midi) {
@@ -108,3 +124,13 @@ class GuitarAudioEngine {
 }
 
 export const guitarAudio = new GuitarAudioEngine();
+
+if (typeof window !== "undefined") {
+  const unlockOnce = () => {
+    guitarAudio.unlock();
+    window.removeEventListener("touchstart", unlockOnce);
+    window.removeEventListener("pointerdown", unlockOnce);
+  };
+  window.addEventListener("touchstart", unlockOnce, { passive: true });
+  window.addEventListener("pointerdown", unlockOnce, { passive: true });
+}

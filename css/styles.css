@@ -33,6 +33,14 @@ body {
   background: radial-gradient(circle at top, #181c26 0%, var(--bg) 55%);
   color: var(--text);
   min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select,
+input {
+  touch-action: manipulation;
 }
 
 .topbar {
@@ -41,10 +49,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px)) 18px calc(24px + env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--border);
   background: rgba(18, 21, 28, 0.85);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   position: sticky;
   top: 0;
   z-index: 20;
