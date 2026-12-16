@@ -18,7 +18,7 @@
 
   <!-- Web App Manifest (for Mobile Home Screen & Install) -->
   <link rel="manifest" href="site.webmanifest" />
-  <meta name="theme-color" content="#211812" />
+  <meta name="theme-color" content="#3b261b" />
 </head>
 <body>
   <!-- HOME VIEW -->
@@ -36,17 +36,12 @@
         <div class="control-group">
           <label for="keyFilter">Chord Family</label>
           <select id="keyFilter" aria-label="Filter chords by root or family">
-            <option value="ALL">All Core Chords</option>
-            <option value="CUSTOM">Custom Chords</option>
-            <option value="C">C Major</option>
-            <option value="G">G Major</option>
-            <option value="F">F Major</option>
-            <option value="D">D Major</option>
-            <option value="A">A Major</option>
-            <option value="E">E Major</option>
-            <option value="Am">A Minor</option>
-            <option value="Em">E Minor</option>
-            <option value="Dm">D Minor</option>
+            <option value="ALL">All Chords</option>
+            <option value="CORE_OPEN">Core Open</option>
+            <option value="BARRE_MOVABLE">Barre &amp; Movable</option>
+            <option value="SEVENTH">7th Chords</option>
+            <option value="SUSPENDED_ADD9">Suspended &amp; Add9</option>
+            <option value="CUSTOM">Custom</option>
           </select>
         </div>
 
@@ -66,37 +61,55 @@
             <button id="openCustomChordBtn" class="btn btn-secondary btn-xs" type="button">+ Custom</button>
           </div>
         </div>
+        <label class="sr-only" for="chordSearch">Search chords</label>
+        <input id="chordSearch" class="chord-search" type="search" placeholder="Search chords..." autocomplete="off" />
         <div id="chordList" class="chord-list" role="tablist" aria-label="Guitar chords"></div>
       </aside>
 
       <!-- Center Column: Category Voicings & Finger Guide -->
       <section class="panel stage-panel">
-        <div class="chord-hero">
-          <div>
-            <div class="chord-title-row">
-              <h2 id="chordName" class="chord-name">C Major</h2>
-              <span id="chordSymbol" class="chord-pill">C</span>
-              <span id="chordDifficulty" class="difficulty-pill">3 ways to play</span>
+        <div class="stage-sticky-header">
+          <div class="chord-hero">
+            <div>
+              <div class="chord-title-row">
+                <h2 id="chordName" class="chord-name">C Major</h2>
+                <span id="chordSymbol" class="chord-pill">C</span>
+                <span id="chordDifficulty" class="difficulty-pill">3 ways to play</span>
+              </div>
+              <p id="chordNotes" class="chord-notes">Active voicing: C Major (Open) · Notes: C – E – G – C – E</p>
             </div>
-            <p id="chordNotes" class="chord-notes">Active voicing: C Major (Open) · Notes: C – E – G – C – E</p>
+            <div class="hero-buttons">
+              <button id="arpeggioBtn" class="btn btn-secondary" type="button">Arpeggiate</button>
+              <button id="toggleLabelsBtn" class="btn btn-ghost" type="button">Show: Fingers</button>
+            </div>
           </div>
-          <div class="hero-buttons">
-            <button id="arpeggioBtn" class="btn btn-secondary" type="button">Arpeggiate</button>
-            <button id="toggleLabelsBtn" class="btn btn-ghost" type="button">Show: Fingers</button>
+
+          <!-- Select and view one voicing at a time -->
+          <div class="category-voicings-block">
+            <div class="card-top">
+              <h3 id="categoryVoicingsHeading">Ways to Play This Chord</h3>
+            </div>
+            <div id="categoryVoicingsTabs" class="voicing-tabs" role="tablist" aria-label="Ways to play this chord"></div>
           </div>
         </div>
 
-        <!-- All Voicings in the Selected Category -->
-        <div class="category-voicings-block">
-          <div class="card-top">
-            <h3 id="categoryVoicingsHeading">Ways to Play This Chord</h3>
-            <div class="voicings-toolbar">
-              <span class="hint">Click a chord to expand its fretboard</span>
-              <button id="toggleAllVoicingsBtn" class="btn btn-ghost btn-xs" type="button">Expand All</button>
+        <section id="activeVoicingPanel" class="active-voicing-panel" role="tabpanel" tabindex="0">
+          <div class="active-voicing-header">
+            <div>
+              <h4 id="activeVoicingName" class="voicing-title"></h4>
+              <span id="activeVoicingDifficulty" class="difficulty-pill"></span>
             </div>
+            <div id="activeVoicingActions" class="active-voicing-actions"></div>
           </div>
-          <div id="categoryVoicingsGrid" class="category-voicings-grid"></div>
-        </div>
+          <div id="activeVoicingFretboard" class="fretboard-container"></div>
+          <div class="finger-legend">
+            <span><i class="dot f1"></i> 1 Index</span>
+            <span><i class="dot f2"></i> 2 Middle</span>
+            <span><i class="dot f3"></i> 3 Ring</span>
+            <span><i class="dot f4"></i> 4 Pinky</span>
+          </div>
+          <p id="activeVoicingCaption" class="voicing-caption"></p>
+        </section>
 
         <div class="workspace-grid">
           <!-- Reference Visual / Diagram Card -->
@@ -111,9 +124,11 @@
                 src=""
                 alt="Guitar chord visual reference"
                 loading="lazy"
+                class="hidden"
               />
+              <div id="chordReferenceDiagram" class="reference-diagram hidden"></div>
               <div id="imageFallback" class="image-fallback hidden">
-                <p>Reference image unavailable offline — use the interactive fretboard &amp; finger steps beside it.</p>
+                <p>A chord-specific fretboard diagram is shown for this voicing.</p>
               </div>
             </div>
             <p id="chordCaption" class="reference-caption"></p>
@@ -185,6 +200,8 @@
           <span class="badge accent">2–4 Chords</span>
         </div>
 
+        <p class="hint slot-preview-hint">Click any slot to preview on fretboard</p>
+
         <div class="progression-controls">
           <span id="progressionCountLabel" class="hint">2 of 4 chords</span>
           <div class="progression-btns">
@@ -208,13 +225,13 @@
             <span class="beat-dot" data-beat="3">4</span>
           </div>
 
-          <div id="activeSwitchPrompt" class="switch-prompt">
-            Ready: <strong>C</strong> → <strong>G</strong>
-          </div>
-
-          <button id="metronomeBtn" class="btn btn-primary full-width" type="button">
+          <button id="metronomeBtn" class="btn btn-primary full-width loop-control-btn" type="button">
             Pause Loop
           </button>
+
+          <div id="activeSwitchPrompt" class="switch-prompt" aria-live="polite">
+            Ready: <strong>C</strong> → <strong>G</strong>
+          </div>
         </div>
       </div>
     </div>

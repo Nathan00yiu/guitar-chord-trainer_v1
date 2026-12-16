@@ -20,6 +20,11 @@ export class TransitionTrainer {
     }
   }
 
+  getNextChord() {
+    if (!this.chords.length) return null;
+    return this.chords[this.chordIndex] || this.chords[0];
+  }
+
   setBpm(bpm) {
     const parsed = Number(bpm);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
