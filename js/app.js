@@ -20,9 +20,10 @@ let customChords = loadCustomChords();
 const state = {
   selectedChordId: CHORDS[0].id,
   practiceChordId: CHORDS[0].id,
+  inspectedTrainerSlotIdx: 0,
   familyFilter: "ALL",
+  searchQuery: "",
   showNotes: false,
-  expandedVoicingIds: new Set([CHORDS[0].id]),
   trainerChordIds: [
     CHORDS[0].id,
     (CHORDS[1] || CHORDS[0]).id,
@@ -39,15 +40,22 @@ const backToHomeBtn = document.getElementById("backToHomeBtn");
 const chordListEl = document.getElementById("chordList");
 const chordCountEl = document.getElementById("chordCount");
 const keyFilterEl = document.getElementById("keyFilter");
+const chordSearchEl = document.getElementById("chordSearch");
 const chordNameEl = document.getElementById("chordName");
 const chordSymbolEl = document.getElementById("chordSymbol");
 const chordDifficultyEl = document.getElementById("chordDifficulty");
 const chordNotesEl = document.getElementById("chordNotes");
-const categoryVoicingsGridEl = document.getElementById("categoryVoicingsGrid");
+const categoryVoicingsTabsEl = document.getElementById("categoryVoicingsTabs");
 const categoryVoicingsHeadingEl = document.getElementById("categoryVoicingsHeading");
-const toggleAllVoicingsBtn = document.getElementById("toggleAllVoicingsBtn");
+const activeVoicingPanelEl = document.getElementById("activeVoicingPanel");
+const activeVoicingNameEl = document.getElementById("activeVoicingName");
+const activeVoicingDifficultyEl = document.getElementById("activeVoicingDifficulty");
+const activeVoicingActionsEl = document.getElementById("activeVoicingActions");
+const activeVoicingFretboardEl = document.getElementById("activeVoicingFretboard");
+const activeVoicingCaptionEl = document.getElementById("activeVoicingCaption");
 const stepsCardHeadingEl = document.getElementById("stepsCardHeading");
 const chordReferenceImgEl = document.getElementById("chordReferenceImg");
+const chordReferenceDiagramEl = document.getElementById("chordReferenceDiagram");
 const imageFallbackEl = document.getElementById("imageFallback");
 const chordCaptionEl = document.getElementById("chordCaption");
 const fingerStepsEl = document.getElementById("fingerSteps");
@@ -118,10 +126,7 @@ function getChordById(id) {
 }
 
 function getFilteredChords() {
-  const all = getAllChords();
-  if (state.familyFilter === "ALL") return all;
-  if (state.familyFilter === "CUSTOM") return all.filter((c) => c.isCustom);
-  return all.filter((c) => c.family === state.familyFilter);
+  return getAllChords().filter(matchesChordFilters);
 }
 
 const CATEGORY_LABELS = {
@@ -142,28 +147,58 @@ function getCategoryKey(chord) {
 }
 
 function getCategoryLabel(familyKey) {
-  return CATEGORY_LABELS[familyKey] || familyKey;
+  const chord = getAllChords().find((item) => getCategoryKey(item) === familyKey);
+  return CATEGORY_LABELS[familyKey] || chord?.familyName || familyKey;
 }
 
 function getChordsInCategory(familyKey) {
   return getAllChords().filter((c) => getCategoryKey(c) === familyKey);
 }
 
-function getFilteredCategories() {
-  const filtered = getFilteredChords();
-  const map = new Map();
-  filtered.forEach((chord) => {
+function getChordParentGroups() {
+  const groups = new Map();
+  getAllChords().forEach((chord) => {
     const key = getCategoryKey(chord);
-    if (!map.has(key)) {
-      map.set(key, []);
-    }
-    map.get(key).push(chord);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(chord);
   });
-  return Array.from(map.entries()).map(([key, chords]) => ({
-    key,
-    label: getCategoryLabel(key),
-    chords,
-  }));
+  return groups;
+}
+
+function getChordLibraryGroup(chord) {
+  if (chord.isCustom) return "CUSTOM";
+  if (chord.libraryGroup) return chord.libraryGroup;
+  return ["C_BARRE_A", "G_BARRE_E", "F_BARRE"].includes(chord.id)
+    ? "BARRE_MOVABLE"
+    : "CORE_OPEN";
+}
+
+function matchesChordFilters(chord) {
+  if (state.familyFilter !== "ALL" && getChordLibraryGroup(chord) !== state.familyFilter) {
+    return false;
+  }
+
+  const query = state.searchQuery.trim().toLocaleLowerCase();
+  if (!query) return true;
+
+  return [
+    chord.name,
+    chord.symbol,
+    chord.familyName,
+    chord.notes,
+    getCategoryLabel(getCategoryKey(chord)),
+  ].some((value) => String(value || "").toLocaleLowerCase().includes(query));
+}
+
+function getFilteredCategories() {
+  return Array.from(getChordParentGroups().entries())
+    .map(([key, chords]) => ({
+      key,
+      label: getCategoryLabel(key),
+      chords,
+      visibleChords: chords.filter(matchesChordFilters),
+    }))
+    .filter((category) => category.visibleChords.length > 0);
 }
 
 function getSelectedChord() {
@@ -175,7 +210,7 @@ function getTrainerChords() {
 }
 
 function formatProgressionReady(chords) {
-  return `Ready: ${chords.map((c) => `<strong>${c.symbol}</strong>`).join(" → ")}`;
+  return `Ready: ${chords.map((chord) => chord.name || chord.symbol).join(" → ")}`;
 }
 
 function highlightActiveSlot(activeIdx) {
@@ -184,6 +219,25 @@ function highlightActiveSlot(activeIdx) {
   cards.forEach((card, idx) => {
     card.classList.toggle("current-chord", idx === activeIdx);
   });
+}
+
+function highlightInspectedSlot(inspectedIdx) {
+  const cards = progressionSlotsEl.querySelectorAll(".slot-card");
+  cards.forEach((card, idx) => {
+    const isInspected = idx === inspectedIdx;
+    card.classList.toggle("inspected-slot", isInspected);
+    card.querySelector(".slot-preview-btn")?.setAttribute("aria-pressed", String(isInspected));
+  });
+}
+
+function inspectTrainerSlot(idx) {
+  const chordId = state.trainerChordIds[idx];
+  if (!chordId) return;
+
+  state.inspectedTrainerSlotIdx = idx;
+  state.practiceChordId = chordId;
+  renderPracticeFretboard();
+  highlightInspectedSlot(idx);
 }
 
 function pluckChordString(chord, stringIdx, fretVal) {
@@ -230,14 +284,14 @@ const trainer = new TransitionTrainer({
     renderPracticeFretboard();
     highlightActiveSlot(chordIdx);
     guitarAudio.strumChord(OPEN_STRINGS, chord.frets, { stringNotes: chord.stringNotes });
-    activeSwitchPromptEl.innerHTML = `Playing <strong>${chord.symbol}</strong> → Next: <strong>${nextChord.symbol}</strong>`;
+    activeSwitchPromptEl.textContent = `Playing ${chord.name} → Next: ${nextChord.name}`;
   },
   onStateChange(running) {
     metronomeBtn.textContent = running ? "Pause Loop" : "Resume Loop";
     if (!running) {
       beatDots.forEach((dot) => dot.classList.remove("active"));
       highlightActiveSlot(-1);
-      activeSwitchPromptEl.innerHTML = formatProgressionReady(getTrainerChords());
+      activeSwitchPromptEl.textContent = formatProgressionReady(getTrainerChords());
     }
   },
 });
@@ -248,7 +302,9 @@ function openPracticeSubpage() {
   window.scrollTo({ top: 0, behavior: "instant" });
 
   state.practiceChordId = state.trainerChordIds[0] || CHORDS[0].id;
+  state.inspectedTrainerSlotIdx = 0;
   renderPracticeFretboard();
+  highlightInspectedSlot(0);
   syncTrainerProgression();
   trainer.start();
 }
@@ -271,6 +327,7 @@ function deleteCustomChordById(chordId) {
   state.trainerChordIds = state.trainerChordIds.map((id) =>
     id === chordId ? CHORDS[0].id : id
   );
+  state.practiceChordId = state.trainerChordIds[state.inspectedTrainerSlotIdx] || CHORDS[0].id;
 
   renderTrainerSlots();
   syncTrainerProgression();
@@ -291,7 +348,9 @@ function renderChordSidebar() {
     btn.type = "button";
     btn.className = `chord-item ${isActive ? "active" : ""}`;
 
-    const countLabel = cat.chords.length === 1 ? "1 way" : `${cat.chords.length} ways`;
+    const countLabel = cat.visibleChords.length < cat.chords.length
+      ? `${cat.visibleChords.length} of ${cat.chords.length} ways`
+      : cat.chords.length === 1 ? "1 way" : `${cat.chords.length} ways`;
     btn.innerHTML = `
       <span class="chord-item-symbol">${cat.key === "CUSTOM" ? "★" : cat.key}</span>
       <span class="chord-item-actions">
@@ -302,13 +361,9 @@ function renderChordSidebar() {
 
     btn.addEventListener("click", () => {
       pendingDeleteChordId = null;
-      const firstChord = cat.chords[0];
+      const firstChord = cat.visibleChords[0];
       if (!firstChord) return;
       state.selectedChordId = firstChord.id;
-      const hasAnyExpanded = cat.chords.some((c) => state.expandedVoicingIds.has(c.id));
-      if (!hasAnyExpanded) {
-        state.expandedVoicingIds.add(firstChord.id);
-      }
       renderAll();
       guitarAudio.strumChord(OPEN_STRINGS, firstChord.frets, { stringNotes: firstChord.stringNotes });
     });
@@ -323,16 +378,16 @@ function renderChordDetails() {
   const categoryLabel = getCategoryLabel(categoryKey);
   const categoryChords = getChordsInCategory(categoryKey);
 
-  chordNameEl.textContent = categoryLabel;
+  chordNameEl.textContent = chord.name;
   chordSymbolEl.textContent = categoryKey === "CUSTOM" ? chord.symbol : categoryKey;
   chordDifficultyEl.textContent =
     categoryChords.length === 1 ? "1 way to play" : `${categoryChords.length} ways to play`;
-  chordNotesEl.textContent = `Active: ${chord.name} · Notes: ${chord.notes}`;
+  chordNotesEl.textContent = `Active voicing: ${chord.name} · Notes: ${chord.notes}`;
 
   if (categoryVoicingsHeadingEl) {
     categoryVoicingsHeadingEl.textContent =
       categoryChords.length > 1
-        ? `Ways to Play ${categoryLabel} (${categoryChords.length})`
+        ? `Ways to Play ${categoryLabel}`
         : `How to Play ${categoryLabel}`;
   }
 
@@ -340,203 +395,189 @@ function renderChordDetails() {
     stepsCardHeadingEl.textContent = `Step-by-Step: ${chord.name}`;
   }
 
-  if (toggleAllVoicingsBtn) {
-    const showBulkBtn = categoryChords.length > 1;
-    toggleAllVoicingsBtn.classList.toggle("hidden", !showBulkBtn);
-    if (showBulkBtn) {
-      const allExpanded = categoryChords.every((c) => state.expandedVoicingIds.has(c.id));
-      toggleAllVoicingsBtn.textContent = allExpanded ? "Collapse All" : "Expand All";
-    }
-  }
+  categoryVoicingsTabsEl.innerHTML = "";
+  const activeTabIndex = categoryChords.findIndex((voicing) => voicing.id === chord.id);
+  categoryChords.forEach((voicing, index) => {
+    const tab = document.createElement("button");
+    const isActive = voicing.id === chord.id;
+    const tabId = `voicing-tab-${index}`;
+    tab.type = "button";
+    tab.id = tabId;
+    tab.className = `voicing-tab ${isActive ? "active" : ""}`;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(isActive));
+    tab.setAttribute("aria-controls", "activeVoicingPanel");
+    tab.tabIndex = isActive ? 0 : -1;
 
-  if (categoryVoicingsGridEl) {
-    categoryVoicingsGridEl.innerHTML = "";
+    const name = document.createElement("span");
+    name.className = "voicing-tab-name";
+    name.textContent = voicing.name;
+    const difficulty = document.createElement("span");
+    difficulty.className = "voicing-tab-difficulty";
+    difficulty.textContent = voicing.difficulty || "Custom";
+    tab.append(name, difficulty);
 
-    categoryChords.forEach((voicing) => {
-      const isActive = voicing.id === chord.id;
-      const isExpanded = categoryChords.length === 1 || state.expandedVoicingIds.has(voicing.id);
-      const card = document.createElement("article");
-      card.className = `voicing-card ${isActive ? "active" : ""} ${isExpanded ? "expanded" : "collapsed"}`;
-      card.tabIndex = 0;
-
-      const isConfirming = voicing.isCustom && pendingDeleteChordId === voicing.id;
-      const deleteBtnHtml = voicing.isCustom
-        ? `<button type="button" class="delete-custom-btn ${isConfirming ? "confirming" : ""}" title="${isConfirming ? "Click again to confirm delete" : "Delete custom chord"}" aria-label="${isConfirming ? `Confirm delete ${voicing.symbol}` : `Delete ${voicing.symbol}`}">${isConfirming ? "Confirm?" : "×"}</button>`
-        : "";
-
-      const expandBtnHtml =
-        categoryChords.length > 1
-          ? `<button type="button" class="btn btn-ghost btn-xs voicing-toggle-btn" aria-expanded="${isExpanded}" title="${isExpanded ? "Collapse fretboard" : "Expand fretboard"}">${isExpanded ? "▾ Hide" : "▸ Show"}</button>`
-          : "";
-
-      card.innerHTML = `
-        <div class="voicing-card-header">
-          <div class="voicing-title-wrap">
-            <h4 class="voicing-title">${voicing.name}</h4>
-            <span class="voicing-notes">Notes: ${voicing.notes}</span>
-          </div>
-          <div class="voicing-badges">
-            <span class="difficulty-pill">${voicing.difficulty}</span>
-            <button type="button" class="btn btn-primary btn-xs voicing-strum-btn" title="Strum this voicing">▶</button>
-            ${deleteBtnHtml}
-            ${expandBtnHtml}
-          </div>
-        </div>
-        <div class="voicing-card-body ${isExpanded ? "" : "hidden"}">
-          <div class="fretboard-container voicing-fretboard"></div>
-          <div class="finger-legend">
-            <span><i class="dot f1"></i> 1 Index</span>
-            <span><i class="dot f2"></i> 2 Middle</span>
-            <span><i class="dot f3"></i> 3 Ring</span>
-            <span><i class="dot f4"></i> 4 Pinky</span>
-          </div>
-          <p class="voicing-caption">${voicing.caption || ""}</p>
-          <div class="voicing-actions">
-            <button type="button" class="btn btn-primary btn-xs voicing-strum-full-btn">▶ Strum</button>
-            <button type="button" class="btn btn-secondary btn-xs voicing-arp-btn">Arpeggiate</button>
-          </div>
-        </div>
-      `;
-
-      if (isExpanded) {
-        const boardEl = card.querySelector(".voicing-fretboard");
-        renderFretboard(boardEl, voicing, OPEN_STRINGS, {
-          showNotes: state.showNotes,
-          onStringClick(stringIdx, fretVal) {
-            pluckChordString(voicing, stringIdx, fretVal);
-          },
-        });
-      }
-
-      const toggleVoicing = () => {
-        pendingDeleteChordId = null;
-        if (categoryChords.length > 1) {
-          if (state.expandedVoicingIds.has(voicing.id)) {
-            state.expandedVoicingIds.delete(voicing.id);
-          } else {
-            state.expandedVoicingIds.add(voicing.id);
-            state.selectedChordId = voicing.id;
-          }
-        } else {
-          state.selectedChordId = voicing.id;
-        }
-        renderAll();
-      };
-
-      card.addEventListener("click", (ev) => {
-        if (ev.target.closest("button")) return;
-        pendingDeleteChordId = null;
-        if (!isExpanded) {
-          state.expandedVoicingIds.add(voicing.id);
-        }
-        state.selectedChordId = voicing.id;
-        renderAll();
-      });
-
-      card.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
-          if (ev.target.closest("button")) return;
-          ev.preventDefault();
-          toggleVoicing();
-        }
-      });
-
-      const toggleBtn = card.querySelector(".voicing-toggle-btn");
-      toggleBtn?.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        toggleVoicing();
-      });
-
-      const handleStrum = (ev) => {
-        ev.stopPropagation();
-        pendingDeleteChordId = null;
-        state.selectedChordId = voicing.id;
-        renderAll();
-        guitarAudio.strumChord(OPEN_STRINGS, voicing.frets, {
-          arpeggio: false,
-          stringNotes: voicing.stringNotes,
-        });
-      };
-
-      card.querySelector(".voicing-strum-btn")?.addEventListener("click", handleStrum);
-      card.querySelector(".voicing-strum-full-btn")?.addEventListener("click", handleStrum);
-
-      const arpVoicingBtn = card.querySelector(".voicing-arp-btn");
-      arpVoicingBtn?.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        pendingDeleteChordId = null;
-        state.selectedChordId = voicing.id;
-        renderAll();
-        guitarAudio.strumChord(OPEN_STRINGS, voicing.frets, {
-          arpeggio: true,
-          stringNotes: voicing.stringNotes,
-        });
-      });
-
-      const deleteBtn = card.querySelector(".delete-custom-btn");
-      if (deleteBtn) {
-        deleteBtn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          if (pendingDeleteChordId !== voicing.id) {
-            pendingDeleteChordId = voicing.id;
-            renderChordDetails();
-            return;
-          }
-          pendingDeleteChordId = null;
-          deleteCustomChordById(voicing.id);
-        });
-      }
-
-      categoryVoicingsGridEl.appendChild(card);
+    tab.addEventListener("click", () => {
+      pendingDeleteChordId = null;
+      state.selectedChordId = voicing.id;
+      renderAll();
     });
+    tab.addEventListener("keydown", (event) => {
+      let nextIndex = index;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % categoryChords.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + categoryChords.length) % categoryChords.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = categoryChords.length - 1;
+      else return;
+
+      event.preventDefault();
+      const nextVoicing = categoryChords[nextIndex];
+      state.selectedChordId = nextVoicing.id;
+      renderAll();
+      document.getElementById(`voicing-tab-${nextIndex}`)?.focus();
+    });
+
+    categoryVoicingsTabsEl.appendChild(tab);
+  });
+
+  activeVoicingPanelEl.setAttribute("aria-labelledby", `voicing-tab-${activeTabIndex}`);
+  activeVoicingNameEl.textContent = chord.name;
+  activeVoicingDifficultyEl.textContent = chord.difficulty || "Custom";
+  activeVoicingCaptionEl.textContent = chord.caption || "";
+  renderFretboard(activeVoicingFretboardEl, chord, OPEN_STRINGS, {
+    showNotes: state.showNotes,
+    onStringClick(stringIdx, fretVal) {
+      pluckChordString(chord, stringIdx, fretVal);
+    },
+  });
+
+  activeVoicingActionsEl.innerHTML = "";
+  if (chord.isCustom) {
+    const isConfirming = pendingDeleteChordId === chord.id;
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = `delete-custom-btn ${isConfirming ? "confirming" : ""}`;
+    deleteBtn.textContent = isConfirming ? "Confirm delete" : "Delete custom";
+    deleteBtn.setAttribute("aria-label", isConfirming ? `Confirm delete ${chord.symbol}` : `Delete ${chord.symbol}`);
+    deleteBtn.addEventListener("click", () => {
+      if (!isConfirming) {
+        pendingDeleteChordId = chord.id;
+        renderChordDetails();
+        return;
+      }
+      pendingDeleteChordId = null;
+      deleteCustomChordById(chord.id);
+    });
+    activeVoicingActionsEl.appendChild(deleteBtn);
   }
 
   if (chord.imageUrl) {
+    chordReferenceImgEl.dataset.chordId = chord.id;
+    chordReferenceImgEl.dataset.sourceUrl = chord.imageUrl;
     imageFallbackEl.classList.add("hidden");
+    chordReferenceDiagramEl.classList.add("hidden");
     chordReferenceImgEl.classList.remove("hidden");
-    chordReferenceImgEl.alt = `${chord.name} guitar visual reference`;
+    chordReferenceImgEl.alt = `${chord.name} hand and chord reference`;
     chordReferenceImgEl.src = chord.imageUrl;
   } else {
     chordReferenceImgEl.classList.add("hidden");
     chordReferenceImgEl.removeAttribute("src");
-    imageFallbackEl.classList.remove("hidden");
+    imageFallbackEl.classList.add("hidden");
+    chordReferenceDiagramEl.classList.remove("hidden");
+    renderFretboard(chordReferenceDiagramEl, chord, OPEN_STRINGS);
   }
 
-  chordCaptionEl.textContent = chord.caption;
+  chordCaptionEl.textContent = chord.caption || "";
   fingerStepsEl.innerHTML = chord.steps.map((step) => `<li>${step}</li>`).join("");
   commonMistakeSpanEl.textContent = chord.mistake;
 }
 
 function renderTrainerSlots() {
-  const allChords = getAllChords();
+  const parentGroups = getChordParentGroups();
   progressionSlotsEl.innerHTML = "";
 
   state.trainerChordIds.forEach((chordId, idx) => {
     const card = document.createElement("div");
-    card.className = "slot-card";
+    card.className = `slot-card ${idx === state.inspectedTrainerSlotIdx ? "inspected-slot" : ""}`;
+    card.tabIndex = 0;
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", `Chord slot ${idx + 1}; select to preview on fretboard`);
 
-    const label = document.createElement("span");
-    label.className = "slot-label";
+    const label = document.createElement("button");
+    label.type = "button";
+    label.className = "slot-label slot-preview-btn";
     label.textContent = `#${idx + 1}`;
+    label.setAttribute("aria-label", `Preview chord slot ${idx + 1} on fretboard`);
+    label.setAttribute("aria-pressed", String(idx === state.inspectedTrainerSlotIdx));
+    label.addEventListener("click", () => inspectTrainerSlot(idx));
 
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", `Chord slot ${idx + 1}`);
+    const selectedChord = getChordById(chordId);
+    const parentSelect = document.createElement("select");
+    parentSelect.setAttribute("aria-label", `Parent chord for slot ${idx + 1}`);
+    for (const key of parentGroups.keys()) {
+      parentSelect.add(new Option(getCategoryLabel(key), key, key === getCategoryKey(selectedChord), key === getCategoryKey(selectedChord)));
+    }
 
-    allChords.forEach((chord) => {
-      const opt = new Option(chord.name || chord.symbol, chord.id, chord.id === chordId, chord.id === chordId);
-      select.add(opt);
-    });
+    const voicingSelect = document.createElement("select");
+    voicingSelect.setAttribute("aria-label", `Voicing for chord slot ${idx + 1}`);
 
-    select.addEventListener("change", (e) => {
-      state.trainerChordIds[idx] = e.target.value;
-      if (!trainer.isRunning && idx === 0) {
-        state.practiceChordId = e.target.value;
+    const parentField = document.createElement("label");
+    parentField.className = "slot-select-label";
+    const parentFieldTitle = document.createElement("span");
+    parentFieldTitle.textContent = "Parent chord";
+    parentField.append(parentFieldTitle, parentSelect);
+
+    const voicingField = document.createElement("label");
+    voicingField.className = "slot-select-label";
+    const voicingFieldTitle = document.createElement("span");
+    voicingFieldTitle.textContent = "Way to play";
+    voicingField.append(voicingFieldTitle, voicingSelect);
+
+    const populateVoicings = (selectedId) => {
+      const voicings = parentGroups.get(parentSelect.value) || [];
+      voicingSelect.innerHTML = "";
+      voicings.forEach((voicing) => {
+        voicingSelect.add(new Option(voicing.name || voicing.symbol, voicing.id, voicing.id === selectedId, voicing.id === selectedId));
+      });
+      voicingSelect.disabled = voicings.length <= 1;
+      return voicings.find((voicing) => voicing.id === selectedId) || voicings[0];
+    };
+
+    const updateSlotChord = (chord) => {
+      if (!chord) return;
+      state.trainerChordIds[idx] = chord.id;
+      if (idx === state.inspectedTrainerSlotIdx) {
+        state.practiceChordId = chord.id;
         renderPracticeFretboard();
       }
       syncTrainerProgression();
+    };
+
+    populateVoicings(chordId);
+    parentSelect.addEventListener("change", () => {
+      const nextVoicing = (parentGroups.get(parentSelect.value) || [])[0];
+      const selectedVoicing = populateVoicings(nextVoicing?.id);
+      updateSlotChord(selectedVoicing);
     });
 
-    card.append(label, select);
+    voicingSelect.addEventListener("change", () => {
+      updateSlotChord(getChordById(voicingSelect.value));
+    });
+
+    const selectors = document.createElement("div");
+    selectors.className = "slot-selectors";
+    selectors.append(parentField, voicingField);
+
+    card.append(label, selectors);
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("select, button, label")) return;
+      inspectTrainerSlot(idx);
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.target !== card || !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      inspectTrainerSlot(idx);
+    });
     progressionSlotsEl.appendChild(card);
   });
 
@@ -548,8 +589,14 @@ function renderTrainerSlots() {
 function syncTrainerProgression() {
   const progressionChords = getTrainerChords();
   trainer.setProgression(progressionChords);
-  if (!trainer.isRunning) {
-    activeSwitchPromptEl.innerHTML = formatProgressionReady(progressionChords);
+  if (trainer.isRunning) {
+    const nextChord = trainer.getNextChord();
+    const currentChord = getChordById(state.practiceChordId);
+    activeSwitchPromptEl.textContent = nextChord
+      ? `Playing ${currentChord.name} → Next: ${nextChord.name}`
+      : `Playing ${currentChord.name}`;
+  } else {
+    activeSwitchPromptEl.textContent = formatProgressionReady(progressionChords);
   }
 }
 
@@ -1037,7 +1084,6 @@ customChordFormEl.addEventListener("submit", (e) => {
   }
 
   state.selectedChordId = newChord.id;
-  state.expandedVoicingIds.add(newChord.id);
   resetCustomPhotoDraft();
   resetCustomEditorDraft();
   customChordFormEl.reset();
@@ -1050,19 +1096,6 @@ customChordFormEl.addEventListener("submit", (e) => {
 });
 
 // Event listeners
-toggleAllVoicingsBtn?.addEventListener("click", () => {
-  const chord = getSelectedChord();
-  const categoryChords = getChordsInCategory(getCategoryKey(chord));
-  const allExpanded = categoryChords.every((c) => state.expandedVoicingIds.has(c.id));
-
-  if (allExpanded) {
-    categoryChords.forEach((c) => state.expandedVoicingIds.delete(c.id));
-  } else {
-    categoryChords.forEach((c) => state.expandedVoicingIds.add(c.id));
-  }
-  renderChordDetails();
-});
-
 openPracticeBtn.addEventListener("click", openPracticeSubpage);
 backToHomeBtn.addEventListener("click", closePracticeSubpage);
 
@@ -1074,6 +1107,11 @@ keyFilterEl.addEventListener("change", (e) => {
     state.selectedChordId = filtered[0].id;
   }
   renderAll();
+});
+
+chordSearchEl.addEventListener("input", (e) => {
+  state.searchQuery = e.target.value;
+  renderChordSidebar();
 });
 
 strumBtn.addEventListener("click", () => {
@@ -1100,8 +1138,16 @@ toggleLabelsBtn.addEventListener("click", handleToggleLabels);
 practiceToggleLabelsBtn.addEventListener("click", handleToggleLabels);
 
 chordReferenceImgEl.addEventListener("error", () => {
+  const chord = getSelectedChord();
+  if (
+    chordReferenceImgEl.dataset.chordId !== chord.id ||
+    chordReferenceImgEl.dataset.sourceUrl !== chord.imageUrl
+  ) return;
+
   chordReferenceImgEl.classList.add("hidden");
-  imageFallbackEl.classList.remove("hidden");
+  chordReferenceDiagramEl.classList.remove("hidden");
+  imageFallbackEl.classList.add("hidden");
+  renderFretboard(chordReferenceDiagramEl, chord, OPEN_STRINGS);
 });
 
 addChordSlotBtn.addEventListener("click", () => {
@@ -1116,7 +1162,13 @@ addChordSlotBtn.addEventListener("click", () => {
 removeChordSlotBtn.addEventListener("click", () => {
   if (state.trainerChordIds.length <= MIN_TRAINER_CHORDS) return;
   state.trainerChordIds.pop();
+  if (state.inspectedTrainerSlotIdx >= state.trainerChordIds.length) {
+    state.inspectedTrainerSlotIdx = state.trainerChordIds.length - 1;
+    state.practiceChordId = state.trainerChordIds[state.inspectedTrainerSlotIdx];
+    renderPracticeFretboard();
+  }
   renderTrainerSlots();
+  highlightInspectedSlot(state.inspectedTrainerSlotIdx);
   syncTrainerProgression();
 });
 
