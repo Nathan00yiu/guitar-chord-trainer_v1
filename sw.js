@@ -1,4 +1,4 @@
-const CACHE_NAME = "fretboard-studio-v1";
+const CACHE_NAME = "fretboard-studio-v2";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -21,7 +21,9 @@ const APP_SHELL_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_ASSETS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(APP_SHELL_ASSETS);
+    })
   );
   self.skipWaiting();
 });
@@ -44,17 +46,24 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (!response || response.status !== 200 || response.type !== "basic") {
-          return response;
-        }
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        return response;
-      });
-    })
-  );
+  event.respondWith((async () => {
+    const cached = await caches.match(event.request);
+    if (cached) return cached;
+
+    try {
+      const response = await fetch(event.request);
+      if (response && response.status === 200 && response.type === "basic") {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(event.request, response.clone());
+      }
+      return response;
+    } catch (error) {
+      if (event.request.mode === "navigate") {
+        const offlinePageUrl = new URL("./index.html", self.registration.scope).href;
+        const offlinePage = await caches.match(offlinePageUrl);
+        if (offlinePage) return offlinePage;
+      }
+      throw error;
+    }
+  })());
 });

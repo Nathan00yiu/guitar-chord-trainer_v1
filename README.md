@@ -40,12 +40,17 @@ https://nathan00yiu.github.io/guitar-chord-trainer_v1/
 3. Launch **Fretboard Studio** from your Home Screen — it opens full-screen without Safari's address bar and works offline via `sw.js`.
 
 ### Option 2: Build a Native iOS App (Capacitor + Xcode)
-Building a native `.ipa` requires **macOS + Xcode** (or the included `.github/workflows/ios-build.yml` macOS GitHub Actions workflow):
+Building a native iOS app requires **macOS + Xcode** (or the included `.github/workflows/ios-build.yml` macOS GitHub Actions workflow). Android builds require **Android Studio and the Android SDK**. Install dependencies once, then add the platform you want:
 
 ```bash
 npm install
-npm run ios:init   # prepares www/ and generates the ios/ Xcode project
-npm run ios:open   # opens ios/App/App.xcworkspace in Xcode
+npm run ios:init       # first time only: prepares www/ and generates ios/
+npm run ios:sync       # after web changes: refreshes the iOS project
+npm run ios:open       # opens ios/App/App.xcworkspace in Xcode
+
+npm run android:init   # first time only: prepares www/ and generates android/
+npm run android:sync   # after web changes: refreshes the Android project
+npm run android:open   # opens the Android project in Android Studio
 ```
 
-Whenever you update the web app files, run `npm run ios:sync` to refresh the iOS project.
+If the platform directory already exists, skip its `*:init` command and use `*:sync`. For an Android terminal build, run `cd android` then `.\gradlew.bat assembleDebug` in PowerShell (`./gradlew assembleDebug` on macOS/Linux). iOS native builds must be performed on macOS using Xcode.

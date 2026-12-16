@@ -26,7 +26,7 @@ export const CHORDS = [
     // Values from string 6 -> 1: -1 = muted (X), 0 = open (O), 1..5 = fret number
     frets: [-1, 3, 2, 0, 1, 0],
     fingers: [0, 3, 2, 0, 1, 0],
-    imageUrl: "assets/images/c_major.jpg",
+    imageUrl: "./assets/images/c_major.jpg",
     caption: "Open C Major uses a diagonal staircase shape across strings 5, 4, and 2.",
     steps: [
       "Place <strong>Finger 1 (Index)</strong> on the <strong>1st fret of the B string (2nd string)</strong>.",
@@ -80,7 +80,7 @@ export const CHORDS = [
     notes: "G – B – D – G – D – G",
     frets: [3, 2, 0, 0, 3, 3],
     fingers: [2, 1, 0, 0, 3, 4],
-    imageUrl: "assets/images/g_major.jpg",
+    imageUrl: "./assets/images/g_major.jpg",
     caption: "Four-finger G Major with ring and pinky on the 3rd fret for a fuller ring.",
     steps: [
       "Place <strong>Finger 2 (Middle)</strong> on the <strong>3rd fret of the low E string (6th string)</strong>.",
