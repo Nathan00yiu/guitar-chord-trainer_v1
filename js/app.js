@@ -314,6 +314,7 @@ function closePracticeSubpage() {
   practiceViewEl.classList.add("hidden");
   homeViewEl.classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "instant" });
+  updateTopbarScrollVisibility();
   renderAll();
 }
 

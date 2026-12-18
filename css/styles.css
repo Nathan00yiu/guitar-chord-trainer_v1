@@ -52,6 +52,8 @@ body {
   background-blend-mode: screen, multiply, normal, normal, normal, normal;
   color: var(--text);
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   -webkit-tap-highlight-color: transparent;
 }
@@ -617,8 +619,9 @@ select:focus {
 
 .chord-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .chord-name {
@@ -1076,6 +1079,8 @@ input[type="range"] {
 /* Practice Subpage */
 .practice-subpage {
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
   background-color: var(--bg);
   background-image:
     radial-gradient(ellipse at 18% 22%, rgba(226, 170, 112, 0.12), transparent 44%),
@@ -1223,23 +1228,20 @@ input[type="range"] {
     --library-scroll-clearance: 16px;
   }
 
-  .practice-topbar {
-    padding: 10px 14px;
-  }
-
-  .practice-title-group h2 {
-    font-size: 0.95rem;
+  body,
+  .practice-subpage {
+    background-attachment: scroll;
   }
 
   .practice-layout {
     grid-template-columns: 1fr;
-    padding: 14px 14px 28px;
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
     gap: 14px;
   }
 
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    padding: 14px 14px 28px;
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px));
     gap: 14px;
   }
 
@@ -1262,7 +1264,7 @@ input[type="range"] {
     flex-wrap: nowrap;
     overflow-x: auto;
     gap: 8px;
-    padding-bottom: 4px;
+    padding-bottom: 6px;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
   }
@@ -1270,6 +1272,7 @@ input[type="range"] {
   .chord-item {
     flex: 0 0 auto;
     width: auto;
+    min-height: 40px;
     justify-content: flex-start;
     padding: 8px 14px;
     border-radius: 999px;
@@ -1293,7 +1296,7 @@ input[type="range"] {
     left: 0;
     right: 0;
     width: 100%;
-    padding: 12px 14px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 10px calc(14px + env(safe-area-inset-left, 0px));
     gap: 10px;
     background: rgba(48, 29, 19, 0.96);
     border-bottom: 1px solid var(--border);
@@ -1315,28 +1318,200 @@ input[type="range"] {
   }
 
   .control-group {
+    flex: 1 1 auto;
     min-width: 0;
   }
 
   .control-group select {
+    flex: 1 1 auto;
     min-width: 0;
     max-width: 100%;
+  }
+
+  #strumBtn {
+    min-height: 40px;
+    white-space: nowrap;
+  }
+
+  #openPracticeBtn {
+    min-height: 44px;
   }
 
   .practice-topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px));
   }
 
-  #backToHomeBtn { grid-column: 1; grid-row: 1; }
-  .practice-title-group { grid-column: 1; grid-row: 2; }
-  #practiceToggleLabelsBtn { grid-column: 2; grid-row: 2; }
+  #backToHomeBtn {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .practice-title-group {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .practice-title-group h2 {
+    font-size: 0.95rem;
+  }
+
+  #practiceToggleLabelsBtn {
+    grid-column: 2;
+    grid-row: 2;
+  }
 
   .practice-topbar .btn {
-    padding: 7px 10px;
-    font-size: 0.8rem;
+    padding: 8px 11px;
+    min-height: 36px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .layout,
+  .practice-layout {
+    padding: 12px 10px calc(24px + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+
+  .panel {
+    padding: 14px 12px;
+    border-radius: 12px;
+  }
+
+  .brand {
+    gap: 10px;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    font-size: 1.15rem;
+    border-radius: 10px;
+  }
+
+  .brand h1 {
+    font-size: 1.08rem;
+  }
+
+  .subtitle {
+    display: none;
+  }
+
+  .control-group label {
+    display: none;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input/select focus */
+  .chord-search,
+  .control-group select,
+  .slot-card select,
+  .form-field input,
+  .form-field select {
+    font-size: 16px;
+  }
+
+  .chord-name {
+    font-size: 1.32rem;
+  }
+
+  .chord-notes {
+    font-size: 0.84rem;
+  }
+
+  .hero-buttons {
+    width: 100%;
+  }
+
+  .hero-buttons .btn {
+    flex: 1 1 0;
+    min-height: 42px;
+    padding: 9px 10px;
+  }
+
+  .voicing-tab {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .active-voicing-panel {
+    padding: 12px;
+  }
+
+  .fretboard-container {
+    padding: 4px 2px;
+  }
+
+  .fretboard-container svg {
+    max-width: 250px;
+  }
+
+  .finger-legend {
+    gap: 8px 12px;
+    font-size: 0.75rem;
+  }
+
+  .reference-media img {
+    height: auto;
+    max-height: 170px;
+  }
+
+  .progression-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .slot-card {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .beat-dot {
+    height: 36px;
+  }
+
+  .loop-control-btn {
+    min-height: 46px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    padding: 14px;
+    max-height: calc(100dvh - 20px);
+  }
+
+  .legend-finger-btn {
+    padding: 6px 10px;
+    min-height: 34px;
+  }
+
+  .nut-toggle-btn {
+    padding: 6px 0;
+    min-height: 32px;
+  }
+
+  .modal-actions {
+    gap: 10px;
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 350px) {
+  .progression-slots {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1454,6 +1629,7 @@ input[type="range"] {
 
 .active-voicing-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
