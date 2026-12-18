@@ -57,6 +57,7 @@
           <h2>Chords</h2>
           <div class="sidebar-header-actions">
             <span id="chordCount" class="badge">0</span>
+            <button id="mobileSearchToggleBtn" class="btn btn-ghost btn-xs mobile-only-btn" type="button" aria-expanded="false" aria-controls="chordSearch">Search</button>
             <button id="openCustomChordBtn" class="btn btn-secondary btn-xs" type="button">+ Custom</button>
           </div>
         </div>
@@ -214,6 +215,16 @@
         <div class="metronome-box">
           <div class="bpm-row">
             <label for="bpmSlider">Tempo: <strong id="bpmValue">70</strong> BPM</label>
+            <div class="mobile-bpm-stepper" aria-label="Adjust tempo BPM">
+              <button type="button" class="btn btn-ghost btn-xs bpm-step-btn" data-bpm-delta="-5" aria-label="Decrease tempo by 5 BPM">-5</button>
+              <button type="button" class="btn btn-ghost btn-xs bpm-step-btn" data-bpm-delta="-1" aria-label="Decrease tempo by 1 BPM">-1</button>
+              <label class="bpm-number-wrap">
+                <input id="bpmNumberInput" class="bpm-number-input" type="number" min="10" max="140" value="70" inputmode="numeric" aria-label="Tempo in BPM" />
+                <span>BPM</span>
+              </label>
+              <button type="button" class="btn btn-ghost btn-xs bpm-step-btn" data-bpm-delta="1" aria-label="Increase tempo by 1 BPM">+1</button>
+              <button type="button" class="btn btn-ghost btn-xs bpm-step-btn" data-bpm-delta="5" aria-label="Increase tempo by 5 BPM">+5</button>
+            </div>
             <input id="bpmSlider" type="range" min="10" max="140" value="70" />
           </div>
 
@@ -225,7 +236,7 @@
           </div>
 
           <button id="metronomeBtn" class="btn btn-primary full-width loop-control-btn" type="button">
-            Pause Loop
+            Start Loop
           </button>
 
           <div id="activeSwitchPrompt" class="switch-prompt" aria-live="polite">
@@ -242,6 +253,11 @@
       <div class="modal-header">
         <h2 id="customModalTitle">Add Custom Chord</h2>
         <button id="closeCustomChordBtn" class="btn btn-ghost btn-xs" type="button" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="mobile-modal-tabs" role="tablist" aria-label="Custom chord editor sections">
+        <button type="button" class="mobile-modal-tab active" data-modal-tab="fretboard" role="tab" aria-selected="true">1. Fretboard</button>
+        <button type="button" class="mobile-modal-tab" data-modal-tab="details" role="tab" aria-selected="false">2. Details &amp; Save</button>
       </div>
 
       <div class="custom-modal-body">
@@ -333,6 +349,21 @@
       </div>
     </div>
   </div>
+
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="mobile-nav-btn active" data-mobile-nav="chords" aria-pressed="true">
+      <span class="mobile-nav-icon" aria-hidden="true">🎸</span>
+      <span>Chords</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-nav="guide" aria-pressed="false">
+      <span class="mobile-nav-icon" aria-hidden="true">📖</span>
+      <span>Guide</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mobile-nav="trainer" aria-pressed="false">
+      <span class="mobile-nav-icon" aria-hidden="true">⏱</span>
+      <span>Trainer</span>
+    </button>
+  </nav>
 
   <script type="module" src="./js/app.js"></script>
   <script>

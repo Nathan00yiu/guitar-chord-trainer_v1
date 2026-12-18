@@ -77,9 +77,17 @@ const removeChordSlotBtn = document.getElementById("removeChordSlotBtn");
 const progressionCountLabelEl = document.getElementById("progressionCountLabel");
 const bpmSlider = document.getElementById("bpmSlider");
 const bpmValueEl = document.getElementById("bpmValue");
+const bpmNumberInputEl = document.getElementById("bpmNumberInput");
+const bpmStepButtons = Array.from(document.querySelectorAll(".bpm-step-btn"));
 const metronomeBtn = document.getElementById("metronomeBtn");
 const activeSwitchPromptEl = document.getElementById("activeSwitchPrompt");
 const beatDots = Array.from(document.querySelectorAll(".beat-dot"));
+
+const mobileBottomNavEl = document.getElementById("mobileBottomNav");
+const mobileNavButtons = Array.from(document.querySelectorAll("[data-mobile-nav]"));
+const mobileSearchToggleBtn = document.getElementById("mobileSearchToggleBtn");
+const chordSidebarEl = document.querySelector(".chord-sidebar");
+const mobileModalTabButtons = Array.from(document.querySelectorAll("[data-modal-tab]"));
 
 const topbarEl = document.querySelector(".topbar");
 const SCROLL_HIDE_THRESHOLD = 90;
@@ -287,7 +295,7 @@ const trainer = new TransitionTrainer({
     activeSwitchPromptEl.textContent = `Playing ${chord.name} → Next: ${nextChord.name}`;
   },
   onStateChange(running) {
-    metronomeBtn.textContent = running ? "Pause Loop" : "Resume Loop";
+    metronomeBtn.textContent = running ? "Pause Loop" : "Start Loop";
     if (!running) {
       beatDots.forEach((dot) => dot.classList.remove("active"));
       highlightActiveSlot(-1);
@@ -296,9 +304,37 @@ const trainer = new TransitionTrainer({
   },
 });
 
+function syncMobileNavActive(activeTab) {
+  mobileNavButtons.forEach((btn) => {
+    const isMatch = btn.dataset.mobileNav === activeTab;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-pressed", String(isMatch));
+  });
+}
+
+function setMobileHomeTab(tabName) {
+  const normalized = tabName === "guide" ? "guide" : "chords";
+  document.body.dataset.mobileTab = normalized;
+  if (practiceViewEl.classList.contains("hidden")) {
+    syncMobileNavActive(normalized);
+  }
+}
+
+function setMobileModalTab(tabName) {
+  if (!customChordModalEl) return;
+  const normalized = tabName === "details" ? "details" : "fretboard";
+  customChordModalEl.dataset.mobileTab = normalized;
+  mobileModalTabButtons.forEach((btn) => {
+    const isMatch = btn.dataset.modalTab === normalized;
+    btn.classList.toggle("active", isMatch);
+    btn.setAttribute("aria-selected", String(isMatch));
+  });
+}
+
 function openPracticeSubpage() {
   homeViewEl.classList.add("hidden");
   practiceViewEl.classList.remove("hidden");
+  syncMobileNavActive("trainer");
   window.scrollTo({ top: 0, behavior: "instant" });
 
   state.practiceChordId = state.trainerChordIds[0] || CHORDS[0].id;
@@ -306,13 +342,14 @@ function openPracticeSubpage() {
   renderPracticeFretboard();
   highlightInspectedSlot(0);
   syncTrainerProgression();
-  trainer.start();
+  trainer.stop();
 }
 
 function closePracticeSubpage() {
   trainer.stop();
   practiceViewEl.classList.add("hidden");
   homeViewEl.classList.remove("hidden");
+  syncMobileNavActive(document.body.dataset.mobileTab || "chords");
   window.scrollTo({ top: 0, behavior: "instant" });
   updateTopbarScrollVisibility();
   renderAll();
@@ -1019,10 +1056,13 @@ function openCustomChordModal() {
   pendingDeleteChordId = null;
   selectedEditorFinger = 1;
   syncEditorFingerButtons();
+  setMobileModalTab("fretboard");
   renderChordSidebar();
   customChordModalEl.classList.remove("hidden");
   renderCustomChordPreview();
-  customSymbolInput.focus();
+  if (window.matchMedia("(min-width: 721px)").matches) {
+    customSymbolInput.focus();
+  }
 }
 
 function closeCustomChordModal() {
@@ -1173,9 +1213,98 @@ removeChordSlotBtn.addEventListener("click", () => {
   syncTrainerProgression();
 });
 
+function setTrainerBpm(rawBpm) {
+  const minBpm = Number(bpmSlider.min) || 10;
+  const maxBpm = Number(bpmSlider.max) || 140;
+  const parsed = Number(rawBpm);
+  if (!Number.isFinite(parsed)) return;
+  const clamped = Math.max(minBpm, Math.min(maxBpm, Math.round(parsed)));
+
+  bpmSlider.value = String(clamped);
+  bpmValueEl.textContent = String(clamped);
+  if (bpmNumberInputEl && document.activeElement !== bpmNumberInputEl) {
+    bpmNumberInputEl.value = String(clamped);
+  }
+  trainer.setBpm(clamped);
+}
+
 bpmSlider.addEventListener("input", (e) => {
-  bpmValueEl.textContent = e.target.value;
-  trainer.setBpm(e.target.value);
+  setTrainerBpm(e.target.value);
+});
+
+bpmStepButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const delta = Number(btn.dataset.bpmDelta) || 0;
+    const current = Number(bpmSlider.value) || 70;
+    setTrainerBpm(current + delta);
+  });
+});
+
+if (bpmNumberInputEl) {
+  bpmNumberInputEl.addEventListener("input", (e) => {
+    const val = Number(e.target.value);
+    const minBpm = Number(bpmSlider.min) || 10;
+    const maxBpm = Number(bpmSlider.max) || 140;
+    if (Number.isFinite(val) && val >= minBpm && val <= maxBpm) {
+      setTrainerBpm(val);
+    }
+  });
+
+  const commitBpmInput = () => {
+    const raw = Number(bpmNumberInputEl.value);
+    if (!Number.isFinite(raw) || !bpmNumberInputEl.value.trim()) {
+      bpmNumberInputEl.value = bpmSlider.value;
+      return;
+    }
+    const minBpm = Number(bpmSlider.min) || 10;
+    const maxBpm = Number(bpmSlider.max) || 140;
+    const clamped = Math.max(minBpm, Math.min(maxBpm, Math.round(raw)));
+    bpmNumberInputEl.value = String(clamped);
+    setTrainerBpm(clamped);
+  };
+
+  bpmNumberInputEl.addEventListener("change", commitBpmInput);
+  bpmNumberInputEl.addEventListener("blur", commitBpmInput);
+}
+
+if (mobileBottomNavEl) {
+  mobileBottomNavEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-mobile-nav]");
+    if (!btn) return;
+    const targetTab = btn.dataset.mobileNav;
+    if (targetTab === "trainer") {
+      if (practiceViewEl.classList.contains("hidden")) {
+        openPracticeSubpage();
+      }
+      return;
+    }
+    setMobileHomeTab(targetTab);
+    if (!practiceViewEl.classList.contains("hidden")) {
+      closePracticeSubpage();
+    } else {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  });
+}
+
+if (mobileSearchToggleBtn && chordSidebarEl) {
+  mobileSearchToggleBtn.addEventListener("click", () => {
+    const isOpen = chordSidebarEl.classList.toggle("search-open");
+    mobileSearchToggleBtn.setAttribute("aria-expanded", String(isOpen));
+    mobileSearchToggleBtn.textContent = isOpen ? "Done" : "Search";
+    if (isOpen) {
+      chordSearchEl.focus();
+    }
+  });
+}
+
+mobileModalTabButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setMobileModalTab(btn.dataset.modalTab);
+    if (btn.dataset.modalTab === "details" && window.matchMedia("(max-width: 720px)").matches) {
+      customSymbolInput.focus();
+    }
+  });
 });
 
 metronomeBtn.addEventListener("click", () => {
@@ -1203,6 +1332,8 @@ document.addEventListener("scroll", updateTopbarScrollVisibility, { passive: tru
 window.addEventListener("resize", updateTopbarScrollVisibility);
 
 // Initial render
+setMobileHomeTab("chords");
+setMobileModalTab("fretboard");
 syncEditorFingerButtons();
 syncLabelToggleButtons();
 renderTrainerSlots();
